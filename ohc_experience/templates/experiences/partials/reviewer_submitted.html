@@ -1,6 +1,7 @@
 {% load experience_ui %}
 
 {% snapshot_rows snapshot item query_drafts as rows %}
+{% reviewed_version item snapshot as reviewed %}
 {% query_form_id item as form_id %}
 {% draft_for query_drafts 'form' as form_draft %}
 {% draft_for query_drafts 'submitter_email' as email_draft %}
@@ -36,6 +37,13 @@
           {% include 'experiences/partials/submission_version.html' with submission=snapshot only %}
         </span>
       </div>
+    {% endif %}
+    {% if reviewed %}
+      {% with changed=rows|changed_rows|length %}
+        <p class="border-t border-soft-border py-2.5 text-sm {% if embedded_review %}px-4{% else %}-mt-3.5 px-6{% endif %}">
+          {% if changed %}{{ changed }} answer{{ changed|pluralize }} changed{% else %}No answers changed{% endif %} since version {{ reviewed.revision }}, the last version reviewed.
+        </p>
+      {% endwith %}
     {% endif %}
     {% if can_raise_query %}
       <div class="border-t border-soft-border py-2.5 {% if embedded_review %}px-4{% else %}px-6{% endif %} data-query-selected:bg-primary-50"
@@ -89,7 +97,7 @@
         </div>
       {% endif %}
       {% for row in rows %}
-        <div class="grid items-start gap-x-4 gap-y-1.5 border-t border-soft-border py-2.5 transition-colors {% if embedded_review %}px-4 {% if can_raise_query %}sm:grid-cols-[148px_minmax(0,1fr)_auto]{% else %}sm:grid-cols-[148px_minmax(0,1fr)]{% endif %}{% else %}px-6 sm:grid-cols-[196px_minmax(0,1fr)_auto]{% endif %} {% if row.query_open or row.earlier %}bg-orange-50/60{% else %}hover:bg-soft-background{% endif %} data-query-selected:bg-primary-50" {% if can_raise_query %}data-query-row="{{ row.key }}"{% if row.draft is not None %} data-query-selected{% endif %}{% endif %}>
+        <div class="grid items-start gap-x-4 gap-y-1.5 border-t border-soft-border py-2.5 transition-colors {% if embedded_review %}px-4 {% if can_raise_query %}sm:grid-cols-[148px_minmax(0,1fr)_auto]{% else %}sm:grid-cols-[148px_minmax(0,1fr)]{% endif %}{% else %}px-6 sm:grid-cols-[196px_minmax(0,1fr)_auto]{% endif %} {% if row.query_open or row.earlier %}bg-orange-50/60{% elif row.was is not None %}bg-yellow-50{% else %}hover:bg-soft-background{% endif %} data-query-selected:bg-primary-50" {% if can_raise_query %}data-query-row="{{ row.key }}"{% if row.draft is not None %} data-query-selected{% endif %}{% endif %}>
           <dt class="ui-kicker pt-1 tracking-[0.04em]">{{ row.label }}</dt>
           <dd class="flex min-w-0 flex-wrap items-center gap-2.5 text-sm font-medium leading-relaxed break-words">
             {% if row.files %}
@@ -130,6 +138,7 @@
       {% endif %}
       {% if row.warning %}<span class="ui-badge ui-badge--warning ui-badge--size-xs">{{ row.warning.label }}</span>{% endif %}
       {% if row.warning.detail %}<span class="basis-full text-xs font-normal text-soft-foreground">{{ row.warning.detail }}</span>{% endif %}
+      {% if row.was is not None %}<span class="basis-full text-sm font-normal text-soft-foreground">Was: {{ row.was|linebreaksbr }}</span>{% endif %}
         </dd>
         {% if can_raise_query %}
           <dd data-query-button {% if row.draft is not None %}hidden{% endif %}>

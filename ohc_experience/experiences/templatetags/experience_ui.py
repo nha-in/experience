@@ -23,6 +23,8 @@ def event_url(event, product):
 
 
 ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+#: Ways a field is left blank, so going from one to another is no change.
+EMPTY_ANSWERS = (None, "", [])
 
 
 def _answer(value):
@@ -179,19 +181,73 @@ def one_per_field(queries):
 
 
 @register.simple_tag
+def reviewed_version(item, snapshot):
+    """The version a reviewer last acted on, while `snapshot` is a later one
+    now under review."""
+    if not (item and snapshot and item.pending):
+        return None
+    if snapshot.pk != item.selected_submission_id:
+        return None
+    reviewed = workflows.reviewed_submission(item)
+    return reviewed if reviewed and reviewed.pk != snapshot.pk else None
+
+
+@register.filter
+def changed_rows(rows):
+    """The rows whose answer differs from the version last reviewed."""
+    return [row for row in rows if row["was"] is not None]
+
+
+def _shown(field, value):
+    """An answer as its readers see it: choice labels, dates day first."""
+    choices = {
+        str(choice["value"]): choice["label"] for choice in field.get("choices", [])
+    }
+    if isinstance(value, list):
+        return ", ".join(choices.get(str(entry), str(entry)) for entry in value)
+    if value is not None:
+        return choices.get(str(value), _answer(str(value)))
+    return value
+
+
+def _was(field, reviewed, snapshot, files, reviewed_files):
+    """This field's answer in `reviewed`, or None when `snapshot` kept it."""
+    key = field["key"]
+    if "File" in field["type"] or "Image" in field["type"]:
+        if sorted(file.file.name for file in reviewed_files) == sorted(
+            file.file.name for file in files
+        ):
+            return None
+        return ", ".join(file.original_name for file in reviewed_files) or (
+            "No file attached"
+        )
+    before, after = reviewed.data.get(key), snapshot.data.get(key)
+    if before == after or (before in EMPTY_ANSWERS and after in EMPTY_ANSWERS):
+        return None
+    return _shown(field, before) or "Not provided"
+
+
+@register.simple_tag
 def snapshot_rows(snapshot, item=None, drafts=None):
     """The submitted answers, one row per field.
 
     `drafts` holds the reviewer's open question boxes by field key, so a row's
     `draft` is its question so far, or None while its box is closed. A row
     queried on the version this one replaced lists those queries in `earlier`,
-    and `changed` says whether its answer differs from that version's.
+    and `changed` says whether its answer differs from that version's. `was`
+    is the answer in the version a reviewer last acted on, or None when the
+    version under review kept it.
     """
     if not snapshot:
         return []
     attachments = {}
     for attachment in snapshot.attachments.filter(is_current=True):
         attachments.setdefault(attachment.field_key, []).append(attachment)
+    reviewed = reviewed_version(item, snapshot)
+    reviewed_files = {}
+    if reviewed:
+        for attachment in reviewed.attachments.filter(is_current=True):
+            reviewed_files.setdefault(attachment.field_key, []).append(attachment)
     asked = {}
     for query in open_queries(item, snapshot):
         asked.setdefault(query.field_key, []).append(query)
@@ -214,14 +270,7 @@ def snapshot_rows(snapshot, item=None, drafts=None):
                 if file_field
                 else before.data.get(key) != snapshot.data.get(key)
             )
-        value = snapshot.data.get(key)
-        choices = {
-            str(choice["value"]): choice["label"] for choice in field.get("choices", [])
-        }
-        if isinstance(value, list):
-            value = ", ".join(choices.get(str(entry), str(entry)) for entry in value)
-        elif value is not None:
-            value = choices.get(str(value), _answer(str(value)))
+        value = _shown(field, snapshot.data.get(key))
         rows.append(
             {
                 "key": key,
@@ -238,6 +287,15 @@ def snapshot_rows(snapshot, item=None, drafts=None):
                 "query_open": key in asked,
                 "earlier": earlier.get(key, []),
                 "changed": changed,
+                "was": _was(
+                    field,
+                    reviewed,
+                    snapshot,
+                    attachments.get(key, []),
+                    reviewed_files.get(key, []),
+                )
+                if reviewed
+                else None,
                 "draft": (drafts or {}).get(key),
                 "warning": warnings.get(key),
             },

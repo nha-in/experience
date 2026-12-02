@@ -905,6 +905,96 @@ def test_a_resubmission_is_marked_only_by_the_version_just_before(
     assert workflows.earlier_queries(review_item) == [second]
 
 
+def test_a_resubmission_shows_what_changed_since_the_version_last_reviewed(
+    review_item,
+    client,
+    owner_membership,
+):
+    integrator = owner_membership.user
+    reviewer = ReviewerFactory(is_nha_team=True)
+    workflows.assign_review(review_item, UserFactory(is_superuser=True), reviewer)
+    workflows.decide(
+        review_item,
+        reviewer,
+        action="reject",
+        note="The score does not match the report.",
+    )
+    reviewed = review_item.selected_submission
+
+    def save(data, *, submit):
+        _item, form, saved = workflows.save_review_form(
+            review_item,
+            integrator,
+            data=data,
+            submit=submit,
+        )
+        assert saved, form.errors
+        review_item.refresh_from_db()
+
+    # A draft, a submit taken back before anyone looked, then the one under
+    # review: the score went back to what the reviewer saw, the reference not.
+    save({"report_reference": "Q-PORT-1", "score": 50}, submit=False)
+    save({"report_reference": "Q-PORT-1", "score": 96}, submit=True)
+    workflows.withdraw(review_item, integrator)
+    save({"report_reference": "Q-PORT-2", "score": 95}, submit=True)
+
+    rows = {
+        row["key"]: row
+        for row in snapshot_rows(review_item.selected_submission, review_item)
+    }
+    assert workflows.reviewed_submission(review_item) == reviewed
+    assert rows["report_reference"]["was"] == "Q-PORT-1"
+    assert rows["score"]["was"] is None
+
+    client.force_login(reviewer)
+    card = review_section(
+        client.get(product_page(review_item)).content.decode(),
+        review_item,
+    )
+    assert "1 answer changed since version 1, the last version reviewed." in card
+    assert "Was: Q-PORT-1" in card
+
+
+def test_nothing_is_marked_changed_until_a_reviewer_acts(
+    review_item,
+    owner_membership,
+):
+    integrator = owner_membership.user
+    workflows.withdraw(review_item, integrator)
+    _item, form, saved = workflows.save_review_form(
+        review_item,
+        integrator,
+        data={"report_reference": "Q-PORT-2", "score": 96},
+        submit=True,
+    )
+    assert saved, form.errors
+    review_item.refresh_from_db()
+
+    assert workflows.reviewed_submission(review_item) is None
+    assert all(
+        row["was"] is None
+        for row in snapshot_rows(review_item.selected_submission, review_item)
+    )
+
+    # A query answered without editing leaves the reviewer on the same version.
+    reviewer = ReviewerFactory(is_nha_team=True)
+    workflows.assign_review(review_item, UserFactory(is_superuser=True), reviewer)
+    workflows.decide(
+        review_item,
+        reviewer,
+        action="query",
+        field_key="score",
+        note="Confirm this score.",
+    )
+    workflows.reply_query(review_item.queries.get(), integrator, "It is right.")
+    review_item.refresh_from_db()
+    assert workflows.reviewed_submission(review_item) == review_item.selected_submission
+    assert all(
+        row["was"] is None
+        for row in snapshot_rows(review_item.selected_submission, review_item)
+    )
+
+
 def test_client_response_alert_is_not_shown_to_reviewer(review_item):
     review_item.status = "query_raised"
 

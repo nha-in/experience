@@ -67,6 +67,8 @@ REQUEST_WITHDRAWN = "Request withdrawn"
 REQUEST_OPENED_FOR_EDITING = "Opened for editing"
 #: Logged with the version each submit saves; drafts are logged otherwise.
 FORM_SUBMITTED = "Form submitted"
+#: Decisions logged with the version they were taken on.
+REVIEWER_DECISIONS = ("Approved", "Approved (prerequisites overridden)", "Rejected")
 PENDING_STATUSES = (
     ReviewItem.Status.IN_REVIEW,
     ReviewItem.Status.QUERY,
@@ -585,6 +587,33 @@ def earlier_queries(item):
         .exclude(status="resolved")
         .select_related("submission", "raised_by"),
     )
+
+
+def reviewed_submission(item):
+    """The version a reviewer last acted on, by a decision or a query.
+
+    Versions saved after it never reached a reviewer, so the version under
+    review is compared with this one.
+    """
+    marks = [
+        mark
+        for mark in (
+            item.history.filter(
+                action__in=REVIEWER_DECISIONS,
+                detail__has_key="submission_id",
+            )
+            .order_by("-created_at", "-pk")
+            .values_list("created_at", "detail__submission_id")
+            .first(),
+            item.queries.order_by("-raised_at", "-pk")
+            .values_list("raised_at", "submission_id")
+            .first(),
+        )
+        if mark
+    ]
+    if not marks:
+        return None
+    return FormSubmission.objects.filter(pk=max(marks)[1]).first()
 
 
 def rejected_for_good(item):
