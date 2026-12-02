@@ -13,7 +13,7 @@
     </p>
     {% if form.product_wasa.certificate %}
       <a class="inline-flex min-h-11 items-center text-xs font-semibold text-primary hover:underline"
-         href="{% url 'experiences:attachment-preview' form.product_wasa.certificate.pk form.product_wasa.certificate.original_name %}"
+         href="{% url 'experiences:attachment-preview' form.product_wasa.certificate.pk form.product_wasa.certificate.preview_name %}"
          target="_blank"
          rel="noopener"
          hx-boost="false">View certificate<span class="sr-only"> (opens in a new tab)</span></a>
@@ -45,7 +45,7 @@
         </fieldset>
         {% if form.latest_product_wasa.certificate %}
           <a class="inline-flex min-h-11 items-center text-xs font-semibold text-primary hover:underline"
-             href="{% url 'experiences:attachment-preview' form.latest_product_wasa.certificate.pk form.latest_product_wasa.certificate.original_name %}"
+             href="{% url 'experiences:attachment-preview' form.latest_product_wasa.certificate.pk form.latest_product_wasa.certificate.preview_name %}"
              target="_blank"
              rel="noopener"
              hx-boost="false"

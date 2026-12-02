@@ -56,7 +56,7 @@
                       {% endif %}
                       {% for file in organization_details.supporting_document.files %}
                         <a class="break-all text-primary hover:underline"
-                           href="{% url 'experiences:attachment-preview' file.pk file.original_name %}"
+                           href="{% url 'experiences:attachment-preview' file.pk file.preview_name %}"
                            target="_blank"
                            rel="noopener"
                            hx-boost="false">{{ file.original_name }} {% include "components/new_tab_mark.html" %}</a>

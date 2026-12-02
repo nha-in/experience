@@ -26,6 +26,7 @@ from ohc_experience.experiences.admin_access import AccessGrantForm
 from ohc_experience.experiences.models import AccessGrant
 from ohc_experience.experiences.models import FormAttachment
 from ohc_experience.experiences.models import TicketAttachment
+from ohc_experience.experiences.models import url_safe_name
 from ohc_experience.support.models import Ticket
 from ohc_experience.support.models import post_reply
 from ohc_experience.users.tests.factories import UserFactory
@@ -332,6 +333,15 @@ def test_support_is_separate_and_category_scoped(tickets, category, staff, clien
             assert b"".join(response.streaming_content)
 
 
+def test_preview_names_keep_to_letters_digits_and_dashes():
+    assert (
+        url_safe_name("Web_Application_  DRCFO Admin, My Vaults (Patient).PDF")
+        == "web_application_-drcfo-admin-my-vaults-patient.pdf"
+    )
+    assert url_safe_name("(1).pdf") == "1.pdf"
+    assert url_safe_name("...") == "file"
+
+
 def test_uploads_preview_in_the_browser_and_still_download(
     environment,
     tickets,
@@ -345,9 +355,8 @@ def test_uploads_preview_in_the_browser_and_still_download(
         assert download["Content-Disposition"].startswith("attachment;")
         preview_url = reverse(
             f"experiences:{route}-preview",
-            args=[file.pk, file.original_name],
+            args=[file.pk, file.preview_name],
         )
-        assert preview_url.endswith(f"/preview/{file.original_name}")
         preview = client.get(preview_url)
         assert preview["Content-Type"] == "application/pdf"
         assert preview["Content-Disposition"] == (
@@ -360,7 +369,7 @@ def test_uploads_preview_in_the_browser_and_still_download(
     ).content.decode()
     preview_url = reverse(
         "experiences:ticket-attachment-preview",
-        args=[reply.pk, reply.original_name],
+        args=[reply.pk, reply.preview_name],
     )
     download_url = reverse("experiences:ticket-attachment", args=[reply.pk])
     assert re.search(rf'href="{re.escape(preview_url)}"\s+target="_blank"', page)

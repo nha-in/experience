@@ -98,7 +98,7 @@ def test_organization_detail_shows_the_submitted_form_and_owner(environment, cli
         "560001",
         reverse(
             "experiences:attachment-preview",
-            args=[document.pk, document.original_name],
+            args=[document.pk, document.preview_name],
         ),
         f'href="mailto:{owner.email}"',
         'href="tel:+919876543210"',

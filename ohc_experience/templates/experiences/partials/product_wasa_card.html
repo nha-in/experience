@@ -23,7 +23,7 @@
       {% endif %}
       {% if certification.certificate %}
         <a class="mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline focus-visible:rounded-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-           href="{% url 'experiences:attachment-preview' certification.certificate.pk certification.certificate.original_name %}"
+           href="{% url 'experiences:attachment-preview' certification.certificate.pk certification.certificate.preview_name %}"
            target="_blank"
            rel="noopener"
            hx-boost="false">View certificate<span class="sr-only"> (opens in a new tab)</span></a>

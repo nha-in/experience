@@ -732,7 +732,7 @@ def test_another_organisations_user_cannot_open_or_submit_renewal(environment, c
 def preview_url(attachment):
     return reverse(
         "experiences:attachment-preview",
-        args=[attachment.pk, attachment.original_name],
+        args=[attachment.pk, attachment.preview_name],
     ).encode()
 
 

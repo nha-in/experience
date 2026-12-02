@@ -17,6 +17,13 @@ from django.utils.translation import gettext_lazy as _
 from ohc_experience.core.constraints import validate_constraint_on_field
 
 
+def url_safe_name(name: str) -> str:
+    """The file name for a preview link; the WAF in front refuses odd characters (403)."""
+    path = Path(name)
+    suffix = slugify(path.suffix)
+    return (slugify(path.stem) or "file") + (f".{suffix}" if suffix else "")
+
+
 class CertificationAgency(models.Model):
     """An administrator-maintained certification agency for one program."""
 
@@ -722,6 +729,10 @@ class FormAttachment(models.Model):
     def __str__(self) -> str:
         return self.original_name
 
+    @property
+    def preview_name(self) -> str:
+        return url_safe_name(self.original_name)
+
 
 class Milestone(models.Model):
     product = models.ForeignKey(
@@ -1132,6 +1143,10 @@ class TicketAttachment(models.Model):
 
     def __str__(self):
         return self.original_name
+
+    @property
+    def preview_name(self) -> str:
+        return url_safe_name(self.original_name)
 
     @property
     def extension(self) -> str:

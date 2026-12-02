@@ -37,7 +37,7 @@
                   <span class="text-soft-foreground">{{ row.label }}</span>
                   <span class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                     <a class="min-w-0 truncate font-medium"
-                       href="{% url 'experiences:attachment-preview' row.attachment.pk row.attachment.original_name %}"
+                       href="{% url 'experiences:attachment-preview' row.attachment.pk row.attachment.preview_name %}"
                        target="_blank"
                        rel="noopener"
                        hx-boost="false">{{ row.attachment.original_name }}<span class="sr-only"> (opens in a new tab)</span></a>

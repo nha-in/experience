@@ -62,7 +62,7 @@
             </span>
             <span class="min-w-0 flex-1 peer-checked:opacity-50 peer-checked:line-through">
               <a class="block truncate text-sm font-medium"
-                 href="{% url 'experiences:attachment-preview' attachment.pk attachment.original_name %}"
+                 href="{% url 'experiences:attachment-preview' attachment.pk attachment.preview_name %}"
                  target="_blank"
                  rel="noopener"
                  hx-boost="false">{{ attachment.original_name }}<span class="sr-only"> {% translate "(opens in a new tab)" %}</span></a>

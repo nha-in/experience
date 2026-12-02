@@ -45,7 +45,7 @@
           {% for file in row.files %}
             <div class="mb-1.5 flex items-center gap-2 rounded-lg border border-soft-border bg-soft-background p-2">
               <a class="flex min-w-0 flex-1 items-center gap-2 text-primary no-underline hover:underline"
-                 href="{% url 'experiences:attachment-preview' file.pk file.original_name %}"
+                 href="{% url 'experiences:attachment-preview' file.pk file.preview_name %}"
                  target="_blank"
                  rel="noopener"
                  hx-boost="false">
