@@ -18,7 +18,7 @@ from ohc_experience.core.constraints import validate_constraint_on_field
 
 
 def url_safe_name(name: str) -> str:
-    """The file name for a preview link; the WAF in front refuses odd characters (403)."""
+    """A preview link's file name; the WAF 403s odd characters in paths."""
     path = Path(name)
     suffix = slugify(path.suffix)
     return (slugify(path.stem) or "file") + (f".{suffix}" if suffix else "")

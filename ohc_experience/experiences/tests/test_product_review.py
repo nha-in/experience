@@ -5,6 +5,7 @@ from http import HTTPStatus
 import pytest
 from django.contrib.messages import get_messages
 from django.urls import reverse
+from django.utils import timezone
 
 from ohc_experience.abdm.demo import evidence_data
 from ohc_experience.abdm.demo import product_data
@@ -682,7 +683,7 @@ def test_the_review_page_shows_its_product_to_staff(environment, client):
     html = " ".join(response.content.decode().split())
     assert re.search(rf"<h1[^>]*>\s*{re.escape(product.name)}\s*</h1>", html)
     assert product.get_solution_type_display() in html
-    registered = f"{product.registered_at:%d/%m/%Y}"
+    registered = f"{timezone.localtime(product.registered_at):%d/%m/%Y}"
     assert re.search(rf"Registered (<a[^>]*>)?{registered}", html)
     bulk_form = html.split("data-product-bulk-form", 1)[1].split("</form>", 1)[0]
     assert "No callback URL saved" in bulk_form
