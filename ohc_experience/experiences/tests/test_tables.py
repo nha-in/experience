@@ -404,3 +404,19 @@ def test_list_exports_say_sandbox_or_production_status(environment, client):
     organisation.set_verification(organisation.VerificationStatus.REJECTED)
     assert status("experiences:organizations") == "Sandbox rejected"
     assert status("experiences:products") == "Sandbox rejected"
+
+
+def test_organisations_list_badges_an_organisation_with_a_product_in_production(
+    environment,
+    client,
+):
+    client.force_login(environment["admin"])
+    url = reverse("experiences:organizations")
+    assert "Production approved" not in client.get(url).content.decode()
+
+    product = environment["product"]
+    product.production_client_id = "PROD-1"
+    product.save(update_fields=["production_client_id"])
+    page = client.get(url).content.decode()
+    assert "Production approved" in page
+    assert environment["org"].get_verification_status_display() in page

@@ -807,6 +807,12 @@ def organizations(request):
             filter=Q(products__in=permissions.visible_products(request.user)),
             distinct=True,
         ),
+        production_product_count=Count(
+            "products",
+            filter=Q(products__in=permissions.visible_products(request.user))
+            & ~Q(products__production_client_id=""),
+            distinct=True,
+        ),
         open_count=Count(
             "review_items",
             filter=Q(review_items__in=_open_requests(request.user)),

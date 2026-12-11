@@ -10,7 +10,7 @@ from django.urls import reverse
 from django.views.generic import TemplateView
 
 from ohc_experience.experiences.models import Milestone
-from ohc_experience.organisations.models import Organisation
+from ohc_experience.experiences.models import Product
 from ohc_experience.organisations.selectors import get_membership_for
 from ohc_experience.users.permissions import is_nha_team
 
@@ -59,13 +59,20 @@ class LandingView(TemplateView):
 
 
 def successful_integrator_count() -> int:
-    """Organisations with at least one approved milestone."""
+    """Products of verified organisations with an approved milestone: the
+    "Successful Integrators" query NHA publishes from.
+
+    Products, not organisations: a system integrator registers products for
+    many clients under one organisation.
+    """
     approved = Milestone.objects.filter(
-        product__organisation=OuterRef("pk"),
-        enabled=True,
+        product=OuterRef("pk"),
         application__status="approved",
     )
-    return Organisation.objects.filter(Exists(approved)).count()
+    return Product.objects.filter(
+        Exists(approved),
+        organisation__verification_status="verified",
+    ).count()
 
 
 def indian_grouping(number: int) -> str:

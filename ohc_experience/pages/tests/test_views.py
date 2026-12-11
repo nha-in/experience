@@ -188,11 +188,18 @@ class TestLandingView:
         assert response.redirect_chain == []
 
 
-def milestone_for(organisation, key="m1", *, status="approved", enabled=True):
+def milestone_for(
+    organisation,
+    key="m1",
+    *,
+    status="approved",
+    enabled=True,
+    product="product",
+):
     owner = UserFactory.create()
     product, _ = Product.objects.get_or_create(
         organisation=organisation,
-        slug="product",
+        slug=product,
         defaults={
             "name": "Product",
             "description": "A product",
@@ -201,7 +208,7 @@ def milestone_for(organisation, key="m1", *, status="approved", enabled=True):
         },
     )
     application = ApplicationInstance.objects.create(
-        reference=f"{organisation.slug}-{key}",
+        reference=f"{organisation.pk}-{product.slug}-{key}",
         application_type="abdm_sandbox_exit",
         title=key.upper(),
         product=product,
@@ -254,7 +261,7 @@ class TestLandingFigures:
         assert "Successful Integrators" in html
 
     def test_counts_successful_integrators_from_the_database(self, client):
-        milestone_for(OrganisationFactory.create(), "m1")
+        milestone_for(verified(), "m1")
 
         response = client.get(reverse("home"))
 
@@ -262,28 +269,32 @@ class TestLandingFigures:
         assert '<span class="sr-only">1</span>' in response.content.decode()
 
 
+def verified():
+    return OrganisationFactory.create(verification_status="verified")
+
+
 class TestSuccessfulIntegratorCount:
-    def test_counts_each_organisation_with_an_approved_milestone_once(self):
-        twice = OrganisationFactory.create()
-        milestone_for(twice, "m1")
-        milestone_for(twice, "m2")
-        milestone_for(OrganisationFactory.create(), "uhi1")
+    def test_counts_each_product_with_an_approved_milestone_once(self):
+        integrator = verified()
+        milestone_for(integrator, "m1")
+        milestone_for(integrator, "m2")
+        # A system integrator's second product, for another client.
+        milestone_for(integrator, "m1", product="client-app")
+        milestone_for(verified(), "uhi1")
+        # A milestone dropped after approval still counts, as in the query.
+        milestone_for(verified(), "m1", enabled=False)
 
-        assert successful_integrator_count() == 2  # noqa: PLR2004
+        assert successful_integrator_count() == 4  # noqa: PLR2004
 
-    @pytest.mark.parametrize(
-        ("status", "enabled"),
-        [
-            ("draft", True),
-            ("under_review", True),
-            ("query_raised", True),
-            ("approved", False),
-        ],
-    )
-    def test_leaves_out_an_organisation_without_one(self, status, enabled):
-        organisation = OrganisationFactory.create()
-        milestone_for(organisation, "m1", status=status, enabled=enabled)
-        OrganisationFactory.create()
+    @pytest.mark.parametrize("status", ["pending", "withdrawn", "rejected"])
+    def test_leaves_out_an_organisation_that_is_not_verified(self, status):
+        milestone_for(OrganisationFactory.create(verification_status=status), "m1")
+
+        assert successful_integrator_count() == 0
+
+    @pytest.mark.parametrize("status", ["draft", "under_review", "query_raised"])
+    def test_leaves_out_a_product_without_an_approved_milestone(self, status):
+        milestone_for(verified(), "m1", status=status)
 
         assert successful_integrator_count() == 0
 

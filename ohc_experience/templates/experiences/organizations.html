@@ -131,8 +131,11 @@
                 Registered <span class="tabular-nums">{{ organization.created_at|date:'d/m/Y' }}</span>
               </p>
               {% include 'experiences/partials/search_match.html' with match=organization.search_match %}
-              <div class="mt-3">
+              <div class="mt-3 flex flex-wrap gap-2">
                 {% include 'experiences/partials/status.html' with status=organization.verification_status label=organization.get_verification_status_display %}
+                {% if organization.production_product_count %}
+                  {% include 'experiences/partials/status.html' with status='approved' label='Production approved' %}
+                {% endif %}
               </div>
               <p class="mt-1.5 text-sm {% if organization.open_count %}text-foreground{% else %}text-muted-foreground{% endif %}">
                 {% if organization.open_count %}
