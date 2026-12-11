@@ -3,6 +3,7 @@
 from datetime import date
 from datetime import timedelta
 
+from django.db.models import CharField
 from django.db.models import Exists
 from django.db.models import F
 from django.db.models import OuterRef
@@ -100,12 +101,22 @@ def with_current_wasa(products):
     """
     current = (
         ProductOutcome.objects.filter(product=OuterRef("pk"), outcome_type=WASA_OUTCOME)
-        .annotate(audit=NullIf(KT("data__wasa_date"), Value("")))
+        .annotate(
+            audit=NullIf(KT("data__wasa_date"), Value(""), output_field=CharField()),
+        )
         .order_by(F("audit").desc(nulls_last=True), "-issued_at", "-pk")
     )
     return products.annotate(
         certificate_valid_until=Subquery(current.values("valid_until")[:1]),
         certificate_status=Subquery(current.values("status")[:1]),
+        certificate_issued_on=Subquery(
+            current.values("audit")[:1],
+            output_field=CharField(),
+        ),
+        certificate_agency=Subquery(
+            current.annotate(agency=KT("data__wasa_agency")).values("agency")[:1],
+            output_field=CharField(),
+        ),
     )
 
 

@@ -139,7 +139,7 @@ def production_export(request):
         tables.export_format(request) or "xlsx",
         "production-approved",
         production.EXPORT_HEADER,
-        production.export_rows(query),
+        production.export_rows(program.with_certificate(query)),
     )
 
 

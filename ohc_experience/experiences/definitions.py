@@ -863,11 +863,14 @@ class ProgramDefinition:
 
     @classmethod
     def with_certificate(cls, products):
-        """Products with their current certificate's `certificate_valid_until`
-        and `certificate_status`, both empty where the program issues none."""
+        """Products with their current certificate's `certificate_valid_until`,
+        `certificate_status`, `certificate_issued_on` (ISO text) and
+        `certificate_agency`, all empty where the program issues none."""
         return products.annotate(
             certificate_valid_until=Value(None, DateField()),
             certificate_status=Value(None, CharField()),
+            certificate_issued_on=Value(None, CharField()),
+            certificate_agency=Value(None, CharField()),
         )
 
     @classmethod

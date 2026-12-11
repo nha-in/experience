@@ -1,4 +1,5 @@
 # ruff: noqa: F811, PLR2004
+from datetime import date
 from datetime import timedelta
 
 import pytest
@@ -16,9 +17,11 @@ from ohc_experience.experiences import production
 from ohc_experience.experiences import workflows as services
 from ohc_experience.experiences.forms import ProductionAccessForm
 from ohc_experience.experiences.models import AccessGrant
+from ohc_experience.experiences.models import ApplicationInstance
 from ohc_experience.experiences.models import AuditEvent
 from ohc_experience.experiences.models import Product
 from ohc_experience.experiences.models import ProductCredential
+from ohc_experience.experiences.models import ProductOutcome
 from ohc_experience.experiences.registry import get_program
 from ohc_experience.experiences.tests.test_tables import rows
 from ohc_experience.integrations.local import LocalNotificationGateway
@@ -349,6 +352,28 @@ def test_rows_open_the_organisation_details(environment, client):
     ):
         assert shown in page
     assert "Type of entity" not in page
+
+
+def test_export_carries_the_current_wasa_certificate(environment, client):
+    approve(environment)
+    product = product_of(environment)
+    record(environment, "PROD-1")
+    product.outcomes.filter(outcome_type="wasa_approval").delete()
+    ProductOutcome.objects.create(
+        product=product,
+        outcome_type="wasa_approval",
+        name="WASA certification approved",
+        source_application=ApplicationInstance.objects.filter(product=product).first(),
+        valid_until=date(2027, 3, 31),
+        data={"wasa_date": "2026-04-01", "wasa_agency": "STQC"},
+    )
+    client.force_login(staff())
+    response = client.get(reverse("experiences:production-export"), {"tab": "approved"})
+    header, row = rows(response)
+    values = dict(zip(header, row, strict=True))
+    assert values["WASA issued on"] == "2026-04-01"
+    assert values["WASA valid until"] == "2027-03-31"
+    assert values["WASA agency"] == "STQC"
 
 
 def test_list_tabs_search_and_export(environment, client):

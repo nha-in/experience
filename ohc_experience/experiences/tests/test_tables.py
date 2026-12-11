@@ -1,6 +1,7 @@
 # ruff: noqa: F811
 import io
 import re
+from datetime import date
 from datetime import timedelta
 from html import unescape
 from xml.etree import ElementTree as ET
@@ -23,7 +24,9 @@ from ohc_experience.events_and_activities.models import Event
 from ohc_experience.experiences import tables
 from ohc_experience.experiences import views
 from ohc_experience.experiences import workflows as services
+from ohc_experience.experiences.models import ApplicationInstance
 from ohc_experience.experiences.models import EventRegistration
+from ohc_experience.experiences.models import ProductOutcome
 from ohc_experience.experiences.queue_presentation import QUEUE_SORTS
 from ohc_experience.experiences.xlsx import workbook
 from ohc_experience.organisations.models import Role
@@ -318,6 +321,20 @@ def test_product_and_organisation_exports_carry_client_ids(environment, client):
         "Product",
     ]
     assert exported[1][:4] == [product.reference, client_id, "PROD-1", product.name]
+    # No certificate yet: the WASA columns stay empty.
+    assert exported[0][-3:] == ["WASA issued on", "WASA valid until", "WASA agency"]
+    assert exported[1][-3:] == ["", "", ""]
+    product.outcomes.filter(outcome_type="wasa_approval").delete()
+    ProductOutcome.objects.create(
+        product=product,
+        outcome_type="wasa_approval",
+        name="WASA certification approved",
+        source_application=ApplicationInstance.objects.filter(product=product).first(),
+        valid_until=date(2027, 3, 31),
+        data={"wasa_date": "2026-04-01", "wasa_agency": "STQC"},
+    )
+    exported = rows(client.get(reverse("experiences:products"), {"export": "xlsx"}))
+    assert exported[1][-3:] == ["01/04/2026", "31/03/2027", "STQC"]
     exported = rows(
         client.get(reverse("experiences:organizations"), {"export": "xlsx"}),
     )

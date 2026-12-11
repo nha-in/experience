@@ -1,5 +1,6 @@
 import re
 from collections import Counter
+from datetime import date
 from datetime import timedelta
 from pathlib import Path
 from urllib.parse import urlencode
@@ -483,17 +484,27 @@ PRODUCT_EXPORT_HEADER = (
     "Solution type",
     "Registered on",
 )
+WASA_EXPORT_HEADER = ("WASA issued on", "WASA valid until", "WASA agency")
 REVIEWER_PRODUCT_EXPORT_HEADER = (
     *PRODUCT_EXPORT_HEADER[:-1],
     "Status",
     "Open requests",
     "Registered on",
+    *WASA_EXPORT_HEADER,
 )
 
 
 def _client_id(product):
     credential = getattr(product, "credential", None)
     return credential.client_id if credential else ""
+
+
+def _iso_day(text):
+    """A day saved as ISO text in form answers, printed as the portal prints days."""
+    try:
+        return tables.day(date.fromisoformat(text)) if text else ""
+    except ValueError:
+        return text
 
 
 def _export_status(organisation, product=None):
@@ -518,6 +529,15 @@ def _product_export_rows(products, *, reviewer=False):
                 else ()
             ),
             tables.day(product.registered_at),
+            *(
+                (
+                    _iso_day(product.certificate_issued_on),
+                    tables.day(product.certificate_valid_until),
+                    product.certificate_agency or "",
+                )
+                if reviewer
+                else ()
+            ),
         )
 
 

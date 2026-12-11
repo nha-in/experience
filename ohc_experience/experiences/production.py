@@ -411,6 +411,9 @@ EXPORT_HEADER = (
     "Production issue date",
     "Added on",
     "Added by",
+    "WASA issued on",
+    "WASA valid until",
+    "WASA agency",
 )
 
 
@@ -546,4 +549,7 @@ def export_rows(query):
             _date(product.production_issued_on),
             _date(product.production_recorded_at),
             product.recorded_by_email,
+            product.certificate_issued_on or "",
+            _date(product.certificate_valid_until),
+            product.certificate_agency or "",
         )
