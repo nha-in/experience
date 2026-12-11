@@ -953,13 +953,25 @@ def _search(request, fields):
 
 @login_required
 def search_open(request):
-    """Where the top bar search goes without JavaScript: its first row."""
+    """The "everything" row, and Enter: the list that has a match, in every field.
+
+    Organisations first, as a name, email or mobile; then products, for a
+    product name, Sandbox ID, Production ID or application ID.
+    """
     _require_reviewer_area(request.user)
     text = request.GET.get("q", "").strip()[: global_search.MAX_LENGTH]
     if not text:
         return redirect("experiences:organizations")
-    first = global_search.rows(support=False)[0]
-    return redirect(global_search.searched(first.url, text))
+    organisations = permissions.visible_organisations(request.user).filter(
+        global_search.organisation_filter(text),
+    )
+    products = _products(request.user).filter(global_search.product_filter(text))
+    target = (
+        "experiences:products"
+        if not organisations.exists() and products.exists()
+        else "experiences:organizations"
+    )
+    return redirect(global_search.searched(reverse(target), text))
 
 
 # ReviewItem.title, in the database: an application's own title, else the

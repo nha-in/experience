@@ -124,7 +124,7 @@
             event.preventDefault();
             return;
           }
-          if (!isOpen() || !active) break; // the form submits, and the server opens the first row
+          if (!isOpen() || !active) break; // the form submits, and the server searches everything
           event.preventDefault();
           const row = active;
           close();

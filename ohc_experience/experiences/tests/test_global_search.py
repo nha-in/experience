@@ -164,6 +164,7 @@ def test_each_row_opens_its_list_searched_in_its_field(environment, client):
     rows = response.context["search_rows"]
 
     assert [row.label for row in rows] == [
+        "everything",
         "Organisation",
         "Product",
         "Sandbox ID",
@@ -176,12 +177,11 @@ def test_each_row_opens_its_list_searched_in_its_field(environment, client):
     page = response.content.decode()
     for row in rows:
         assert f'data-url="{row.url}"' in page
-        assert client.get(global_search.searched(row.url, "medibase")).status_code == (
-            HTTPStatus.OK
-        )
-    organisations = client.get(global_search.searched(rows[4].url, "medibase"))
+        searched = global_search.searched(row.url, "medibase")
+        assert client.get(searched, follow=True).status_code == HTTPStatus.OK
+    organisations = client.get(global_search.searched(rows[5].url, "medibase"))
     assert organisations.context["search_field"] == "email"
-    products = client.get(global_search.searched(rows[2].url, "medibase"))
+    products = client.get(global_search.searched(rows[3].url, "medibase"))
     assert products.context["search_field"] == "sandbox"
 
 
@@ -221,14 +221,26 @@ def test_the_ticket_row_is_for_staff_who_read_support(environment, client):
     assert "Ticket" not in [row.label for row in rows]
 
 
-def test_without_javascript_the_search_opens_its_first_row(environment, client):
+def test_searching_everything_opens_the_list_with_a_match(environment, client):
+    owner = reached(environment["applicant"])
+    named(environment["org"])
+    product = environment["product"]
     client.force_login(environment["reviewer"])
     url = reverse("experiences:search")
+    organisations = reverse("experiences:organizations")
+    products = reverse("experiences:products")
 
-    response = client.get(url, {"q": "care"})
-    assert response.status_code == HTTPStatus.FOUND
-    assert response.url == f"{reverse('experiences:organizations')}?field=name&q=care"
-    assert client.get(url).url == reverse("experiences:organizations")
+    for text, opens in [
+        ("Medibase", organisations),
+        (owner.email, organisations),
+        ("90000 10001", organisations),
+        (product.reference, products),
+        ("no such thing", organisations),
+    ]:
+        response = client.get(url, {"q": text})
+        assert response.status_code == HTTPStatus.FOUND, text
+        assert response.url == global_search.searched(opens, text), text
+    assert client.get(url).url == organisations
 
 
 def test_only_staff_who_read_reviews_have_the_search(environment, client):

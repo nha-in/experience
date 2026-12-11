@@ -61,6 +61,7 @@ def rows(*, support):
     organisations = reverse("experiences:organizations")
     products = reverse("experiences:products")
     found = [
+        Row("everything", reverse("experiences:search")),
         Row(ORGANISATION_FIELDS["name"], f"{organisations}?field=name"),
         Row(PRODUCT_FIELDS["product"], f"{products}?field=product"),
         Row(PRODUCT_FIELDS["sandbox"], f"{products}?field=sandbox"),
