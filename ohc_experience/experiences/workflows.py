@@ -333,12 +333,26 @@ def _snapshot(item, form, actor, *, completed):
     return snapshot
 
 
+REGISTRATION_REJECTED = (
+    "{title} cannot be submitted: this product's registration was rejected. "
+    "Raise a support ticket to have it looked at again."
+)
+
+
+def registration_rejected(product):
+    """A rejected registration locks the product's milestones while it stands."""
+    registration = product.registration if product else None
+    return bool(registration and rejected_for_good(registration))
+
+
 def milestone_unavailable(item):
     milestone = (
         getattr(item.application, "milestone", None) if item.application_id else None
     )
     if milestone and not milestone.enabled:
         return "This milestone is not applied for. Edit the product to add it."
+    if registration_rejected(item.product):
+        return REGISTRATION_REJECTED.format(title=item.application.title)
     unsubmitted = unsubmitted_prerequisites(item)
     if unsubmitted:
         names = readable_list(review.title for review in unsubmitted)

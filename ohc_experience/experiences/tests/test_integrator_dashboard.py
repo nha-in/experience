@@ -434,6 +434,7 @@ def tile(code, label="Open", status="draft", locked_by=""):
         "label": label,
         "status": status,
         "locked_by": locked_by,
+        "held": False,
     }
 
 

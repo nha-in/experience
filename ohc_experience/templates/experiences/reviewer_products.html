@@ -153,6 +153,8 @@
               <div class="mt-3 flex flex-col items-start gap-2">
                 {% if product.production_client_id %}
                   {% include 'experiences/partials/status.html' with status='approved' label='Production approved' %}
+                {% elif product.registration_rejected %}
+                  {% include 'experiences/partials/status.html' with status='rejected' label='Registration rejected' %}
                 {% else %}
                   {% include 'experiences/partials/status.html' with status=product.organisation.verification_status label=product.organisation.get_verification_status_display %}
                 {% endif %}

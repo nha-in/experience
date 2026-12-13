@@ -263,7 +263,7 @@ def product_statuses(tracks, certification):
         {
             "code": tile["definition"].code,
             "title": f"{tile['definition'].code} {tile['definition'].name}",
-            "state": "blocked" if tile["locked_by"] else tile["status"],
+            "state": "blocked" if tile["locked_by"] or tile["held"] else tile["status"],
             "label": tile["label"],
         }
         for tile in tiles.values()

@@ -1,5 +1,5 @@
 <li>
-  <a class="ui-milestone-tile {% if tile.status == 'approved' %}ui-milestone-tile--done{% elif tile.locked_by %}ui-milestone-tile--locked{% elif tile.status == 'query_raised' or tile.status == 'rejected' %}ui-milestone-tile--query{% elif tile.item.pending %}ui-milestone-tile--review{% else %}ui-milestone-tile--draft{% endif %}"
+  <a class="ui-milestone-tile {% if tile.status == 'approved' %}ui-milestone-tile--done{% elif tile.locked_by or tile.held %}ui-milestone-tile--locked{% elif tile.status == 'query_raised' or tile.status == 'rejected' %}ui-milestone-tile--query{% elif tile.item.pending %}ui-milestone-tile--review{% else %}ui-milestone-tile--draft{% endif %}"
      href="{{ tile.url }}"
      {% if tile.definition.key == selected_key %}aria-current="page"{% endif %}>
     <span class="ui-milestone-tile-head">
@@ -15,7 +15,7 @@
                aria-hidden="true">
             <path d="M20 6 9 17l-5-5" />
           </svg>
-        {% elif tile.locked_by %}
+        {% elif tile.locked_by or tile.held %}
           <svg viewBox="0 0 24 24"
                fill="none"
                stroke="currentColor"
@@ -58,13 +58,13 @@
             <path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17v3Z" />
           </svg>
         {% endif %}
-        {% if tile.locked_by %}Locked{% elif tile.item.pending and tile.status != 'query_raised' %}Under review{% else %}{{ tile.label }}{% endif %}
+        {% if tile.locked_by or tile.held %}Locked{% elif tile.item.pending and tile.status != 'query_raised' %}Under review{% else %}{{ tile.label }}{% endif %}
       </span>
     </span>
     <span class="ui-milestone-tile-name">{{ tile.definition.name }}</span>
     {% if tile.shared_label %}<span class="ui-milestone-tile-alias">{{ tile.shared_label }}</span>{% endif %}
     <span class="ui-milestone-tile-status">
-      {% if tile.status == 'approved' %}{{ tile.item.decided_at|date:'d/m/Y' }}{% elif tile.locked_by %}{% if tile.resubmit %}Resubmit{% else %}Submit{% endif %} {{ tile.locked_by }} first{% elif tile.status == 'query_raised' %}{% if tile.reply_needed %}Action required from applicant{% else %}With {{ experience_program.reviewer_name }}{% endif %}{% elif tile.item.pending %}With {{ experience_program.reviewer_name }}{% else %}Pending Implementation{% endif %}
+      {% if tile.status == 'approved' %}{{ tile.item.decided_at|date:'d/m/Y' }}{% elif tile.held %}Registration rejected{% elif tile.locked_by %}{% if tile.resubmit %}Resubmit{% else %}Submit{% endif %} {{ tile.locked_by }} first{% elif tile.status == 'query_raised' %}{% if tile.reply_needed %}Action required from applicant{% else %}With {{ experience_program.reviewer_name }}{% endif %}{% elif tile.item.pending %}With {{ experience_program.reviewer_name }}{% else %}Pending Implementation{% endif %}
     </span>
     {% if tile.needs %}
       <span class="ui-milestone-tile-needs {% if tile.locked_by %}ui-milestone-tile-needs--locked{% endif %}">

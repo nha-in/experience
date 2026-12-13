@@ -346,3 +346,39 @@ def test_the_wasa_page_holds_a_first_submission_back(environment, client):
     assert UNVERIFIED in html
     assert "data-request-submit" not in html
     assert 'value="draft"' in html
+
+
+def reject_registration(environment):
+    environment["product"].review_items.filter(kind="product_registration").update(
+        status=ReviewItem.Status.REJECTED,
+    )
+
+
+def test_a_rejected_registration_locks_every_milestone(environment, client):
+    reject_registration(environment)
+    reason = workflows.REGISTRATION_REJECTED.format(
+        title=milestone(environment).application.title,
+    )
+    assert workflows.milestone_unavailable(milestone(environment)) == reason
+    with pytest.raises(ValidationError) as error:
+        submit(environment, "m1")
+    assert error.value.messages == [reason]
+
+    client.force_login(environment["applicant"])
+    html = client.get(track(environment, "m1")).content.decode()
+    assert "Milestone locked" in html
+    assert "registration was rejected" in html
+    assert "Registration rejected" in html
+
+    overview = reverse(
+        "experiences:overview",
+        args=[environment["product"].reference],
+    )
+    assert "Registration rejected" in client.get(overview).content.decode()
+
+
+def test_staff_see_a_rejected_registration_on_the_product(environment, client):
+    reject_registration(environment)
+    client.force_login(environment["reviewer"])
+    html = client.get(reverse("experiences:products")).content.decode()
+    assert "Registration rejected" in html

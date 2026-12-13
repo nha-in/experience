@@ -116,10 +116,10 @@
                   </div>
                 </div>
               {% endif %}
-              {% if submission_wait and can_edit and can_integrate and not locked_by %}
+              {% if submission_wait and can_edit and can_integrate and not locked_by and not tile.held %}
                 <div class="ui-alert ui-alert--info mb-5" role="status">{{ submission_wait }}</div>
               {% endif %}
-              {% if locked_by %}
+              {% if locked_by or tile.held %}
                 <div class="mx-auto max-w-[480px] px-4 py-10 text-center"
                      data-milestone-locked>
                   <span class="mx-auto mb-4 flex size-12 items-center justify-center rounded-full bg-soft-background text-soft-foreground"
@@ -135,8 +135,13 @@
                   </span>
                   <h3 class="text-base font-semibold">Milestone locked</h3>
                   <p class="mt-2 text-sm leading-relaxed text-soft-foreground">
+                    {% if tile.held %}
+                      {{ item.application.title }} cannot be submitted: this product's registration was rejected. <a class="font-semibold text-primary no-underline hover:underline"
+   href="{% url 'experiences:product-support' product.reference %}">Raise a support ticket</a> to have it looked at again.
+                    {% else %}
                     {{ item.application.title }} opens once {% for review, url in locked_by %}{% if not forloop.first %}{% if forloop.last %} and {% else %}, {% endif %}{% endif %}<a class="font-semibold text-primary no-underline hover:underline"
    href="{{ url }}">{{ review.title }}</a>{% endfor %} {{ locked_by|length|pluralize:'is,are' }} {% if tile.resubmit %}resubmitted{% else %}submitted{% endif %}.
+                    {% endif %}
                   </p>
                   {% if item.selected_submission %}<p class="mt-2 text-xs text-soft-foreground">Your saved draft is kept.</p>{% endif %}
                 </div>
@@ -165,7 +170,7 @@
         </div>
         {# One column held to the viewport on wide screens, as on the review page. Narrower, it dissolves into the page: saved progress moves above the form and history follows the queries. #}
         <div class="contents xl:sticky xl:top-2 xl:col-start-2 xl:row-start-1 xl:-m-4 xl:flex xl:max-h-[calc(100dvh-1rem)] xl:flex-col xl:gap-4 xl:overflow-y-auto xl:p-4">
-          {% if can_edit and can_integrate and not locked_by %}
+          {% if can_edit and can_integrate and not locked_by and not tile.held %}
             <div class="ui-rise -order-1 shrink-0 [animation-delay:.2s]">
               {% include 'experiences/partials/product_evidence_readiness.html' %}
             </div>

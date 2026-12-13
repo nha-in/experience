@@ -27,6 +27,7 @@ from ohc_experience.experiences import workflows as services
 from ohc_experience.experiences.models import ApplicationInstance
 from ohc_experience.experiences.models import EventRegistration
 from ohc_experience.experiences.models import ProductOutcome
+from ohc_experience.experiences.models import ReviewItem
 from ohc_experience.experiences.queue_presentation import QUEUE_SORTS
 from ohc_experience.experiences.xlsx import workbook
 from ohc_experience.organisations.models import Role
@@ -340,6 +341,17 @@ def test_product_and_organisation_exports_carry_client_ids(environment, client):
     )
     assert exported[0][-2:] == ["Sandbox client ID", "Production client ID"]
     assert exported[1][-2:] == [client_id, "PROD-1"]
+
+
+def test_exports_say_when_a_products_registration_was_rejected(environment, client):
+    product = environment["product"]
+    product.review_items.filter(kind="product_registration").update(
+        status=ReviewItem.Status.REJECTED,
+    )
+    client.force_login(environment["reviewer"])
+    for page in ("experiences:products", "experiences:organizations"):
+        exported = rows(client.get(reverse(page), {"export": "xlsx"}))
+        assert "Registration rejected" in exported[1], page
 
 
 def test_the_organisation_export_gives_each_product_a_row(environment, client):

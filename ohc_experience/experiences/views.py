@@ -310,6 +310,7 @@ def _lock_tiles(product, tracks):
         for milestone in product.milestones.all()
     }
     unsubmitted = {}
+    held = services.registration_rejected(product)
     for tile in (tile for track in tracks for tile in track["tiles"]):
         key = tile["definition"].key
         if key not in unsubmitted:
@@ -323,7 +324,8 @@ def _lock_tiles(product, tracks):
             for review in unsubmitted[key]
         )
         tile["resubmit"] = services.all_resubmissions(unsubmitted[key])
-        if tile["locked_by"]:
+        tile["held"] = held and tile["item"].editable
+        if tile["locked_by"] or tile["held"]:
             tile["label"] = "Locked"
 
 
@@ -507,15 +509,34 @@ def _iso_day(text):
         return text
 
 
+def _with_registration(products):
+    """Products marked `registration_rejected`, for rows that show their status."""
+    return products.annotate(
+        registration_rejected=Exists(
+            ReviewItem.objects.filter(
+                product=OuterRef("pk"),
+                kind=ReviewItem.Kind.PRODUCT,
+                status=ReviewItem.Status.REJECTED,
+            ),
+        ),
+    )
+
+
 def _export_status(organisation, product=None):
-    """Production Approved once the production client ID is in, else the sandbox."""
+    """Production Approved once the production client ID is in; a product whose
+    registration was rejected says so; else the organisation's sandbox status."""
     if product and product.production_client_id:
         return "Production Approved"
+    if product and product.registration_rejected:
+        return "Registration rejected"
     return organisation.get_verification_status_display()
 
 
 def _product_export_rows(products, *, reviewer=False):
-    for product in products.select_related("credential", "organisation"):
+    for product in _with_registration(products).select_related(
+        "credential",
+        "organisation",
+    ):
         yield (
             product.reference,
             _client_id(product),
@@ -822,10 +843,10 @@ def organizations(request):
     sort, order = tables.sorting(request, _organisation_columns(), "-registered")
     rows = rows.order_by(*order)
     if export := tables.export_format(request):
-        products = (
+        products = _with_registration(
             permissions.visible_products(request.user)
             .select_related("credential", "created_by")
-            .order_by("name", "pk")
+            .order_by("name", "pk"),
         )
         owners = Membership.objects.filter(role=Role.OWNER).select_related("user")
         return tables.export_response(
@@ -944,6 +965,7 @@ def _reviewer_products(request):
         tracks = _tracks(product, request.user)
         _lock_tiles(product, tracks)
         product.statuses = product_statuses(tracks, {})
+        product.registration_rejected = services.registration_rejected(product)
         if search:
             product.search_match = global_search.product_match(product, search, field)
     return render(
@@ -1843,6 +1865,7 @@ def overview(request, reference):
             else "",
         )[:6],
         certification=certification,
+        registration_rejected=services.registration_rejected(product),
     )
     _lock_tiles(product, context["tracks"])
     registration = product.registration

@@ -1520,6 +1520,7 @@ def test_a_gap_on_a_rejected_registration_asks_for_a_support_ticket(
 
     html = client.get(_track_url(product, "m1")).content.decode()
 
-    assert "disabled" in submit_button(html)
+    # The rejected registration locks the milestone, so there is no form to send.
+    assert "Milestone locked" in html
     assert "Your product registration was rejected" in html
     assert "Raise a support ticket" in html
