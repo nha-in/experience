@@ -1818,6 +1818,37 @@ def test_a_reviewer_can_start_a_product_that_was_never_provisioned(
     assert product.provisioning_runs.filter(started_by=environment["reviewer"]).exists()
 
 
+def _reject_registration(product):
+    product.review_items.filter(kind="product_registration").update(
+        status=ReviewItem.Status.REJECTED,
+    )
+
+
+def test_a_rejected_registration_cannot_be_provisioned(environment, client):
+    product = _second_product(environment)
+    ProvisioningRun.objects.filter(product=product).delete()
+    _reject_registration(product)
+    url = reverse("experiences:product-detail", args=[product.reference])
+    client.force_login(environment["reviewer"])
+
+    html = client.get(url).content.decode()
+    response = client.post(url, {"intent": "retry_provisioning"})
+
+    assert "registration was rejected, so it cannot be provisioned" in html
+    assert re.search(r'value="retry_provisioning"\s+disabled', html)
+    assert response.status_code == 403
+    assert awaiting_provisioning(product)
+
+
+def test_verification_skips_a_product_whose_registration_was_rejected(environment):
+    org, second = _pending_organisation(environment)
+    _reject_registration(second)
+
+    _approve_verification(environment, org)
+
+    assert awaiting_provisioning(second)
+
+
 def test_a_reviewer_cannot_force_a_retry_the_ledger_does_not_want(
     environment,
     client,

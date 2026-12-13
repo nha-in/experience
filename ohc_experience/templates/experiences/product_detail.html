@@ -188,7 +188,9 @@
               </dl>
             {% endif %}
             {% if can_retry_provisioning %}
-              {% if provisioning_never_started %}
+              {% if provisioning_blocked %}
+                <p class="mt-2.5 text-xs text-soft-foreground">This product's registration was rejected, so it cannot be provisioned.</p>
+              {% elif provisioning_never_started %}
                 <p class="mt-2.5 text-xs text-soft-foreground">Provisioning has not started for this product.</p>
               {% endif %}
               <form class="mt-2.5"
@@ -199,7 +201,8 @@
                 <button type="submit"
                         class="ui-btn ui-btn--outline ui-btn--size-sm"
                         name="intent"
-                        value="retry_provisioning">{% if provisioning_never_started %}Start provisioning{% else %}Retry provisioning{% endif %}</button>
+                        value="retry_provisioning"
+                        {% if provisioning_blocked %}disabled{% endif %}>{% if provisioning_never_started %}Start provisioning{% else %}Retry provisioning{% endif %}</button>
               </form>
             {% endif %}
             {% if can_revoke_credentials %}

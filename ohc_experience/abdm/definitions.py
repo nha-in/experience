@@ -16,6 +16,7 @@ from ohc_experience.experiences.workflows import PENDING_STATUSES
 from ohc_experience.experiences.workflows import callback_missing
 from ohc_experience.experiences.workflows import edit_blocked_reason
 from ohc_experience.experiences.workflows import project_product
+from ohc_experience.experiences.workflows import registration_rejected
 from ohc_experience.integrations.selectors import awaiting_provisioning
 from ohc_experience.integrations.services import start_provisioning
 from ohc_experience.organisations.models import Organisation
@@ -206,7 +207,7 @@ class OrganisationVerification(ApplicationFormDefinition):
         for product in item.organisation.products.filter(
             experience_type=ABDM.key,
         ):
-            if awaiting_provisioning(product):
+            if awaiting_provisioning(product) and not registration_rejected(product):
                 start_provisioning(product, started_by=actor)
         return ()
 

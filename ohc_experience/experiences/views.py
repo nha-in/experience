@@ -1607,6 +1607,7 @@ def product_detail(request, reference):
             show_connection=_has_connection(product, credential, production),
             provisioning=provisioning_progress(product) if general_access else [],
             can_retry_provisioning=_can_provision(request.user, product, program.key),
+            provisioning_blocked=services.registration_rejected(product),
             provisioning_never_started=awaiting_provisioning(product),
             general_access=general_access,
             open_tickets=permissions.visible_tickets(request.user).filter(
@@ -3457,7 +3458,11 @@ def _connection_post(request, product, program_key):
     intent = request.POST.get("intent")
     credential = ProductCredential.objects.filter(product=product).first()
     if intent == "retry_provisioning":
-        if not _can_provision(request.user, product, program_key):
+        if not _can_provision(
+            request.user,
+            product,
+            program_key,
+        ) or services.registration_rejected(product):
             raise PermissionDenied
         _provision(request, product)
     elif intent == "revoke_credentials":
