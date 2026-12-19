@@ -22,7 +22,9 @@ from ohc_experience.integrations.dhis import DHISConfigurationError
 from ohc_experience.integrations.dhis import build_dhis_url
 from ohc_experience.organisations.models import legacy_ownership
 
+from .wasa import approved_wasa_outcomes
 from .wasa import approved_wasa_submission
+from .wasa import as_date
 from .wasa import current_wasa
 
 if TYPE_CHECKING:
@@ -246,6 +248,11 @@ def create_product_handoff_url(product, *, solution_type: str, actor) -> str:
     if reason := _solution_error(solution_type, approved_types):
         raise ValidationError(reason)
     approval = _require_wasa(product)
+    # DHIS allows back-dated claims against the previous certificate too.
+    previous = next(iter(approved_wasa_outcomes(product)[1:]), None)
+    certificates = [approval]
+    if previous and previous.valid_until:
+        certificates.append(previous)
     if reason := _milestone_error(required, _approved_milestones(product)):
         raise ValidationError(reason)
     ownership = legacy_ownership(organisation["entity_type"])
@@ -270,14 +277,19 @@ def create_product_handoff_url(product, *, solution_type: str, actor) -> str:
         "intent_request": intent,
         "integration_level": milestone,
         "wasa_valid_upto_date": [
-            {
-                "milestone": milestone,
-                "expiryDate": approval.valid_until.isoformat(),
-                "status": approval.status,
-            },
+            _wasa_row(milestone, certificate) for certificate in certificates
         ],
     }
     return create_handoff_url(payload)
+
+
+def _wasa_row(milestone, outcome):
+    row = {"milestone": milestone}
+    if issued := as_date(outcome.data.get("wasa_date")):
+        row["issueDate"] = f"{issued:%Y-%m-%d} 00:00:00"
+    row["expiryDate"] = f"{outcome.valid_until:%Y-%m-%d} 23:59:59"
+    row["status"] = outcome.status
+    return row
 
 
 def create_handoff_url(payload: Mapping[str, object]) -> str:

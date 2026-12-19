@@ -174,7 +174,7 @@ def test_post_creates_signed_redirect_from_trusted_product_data(
     assert payload["intent_request"] == "HMIS"
     assert payload["integration_level"] == "M3"
     assert payload["wasa_valid_upto_date"][0]["expiryDate"] == (
-        current_wasa(product).valid_until.isoformat()
+        f"{current_wasa(product).valid_until} 23:59:59"
     )
     assert response["Referrer-Policy"] == "no-referrer"
     assert "no-store" in response["Cache-Control"]
@@ -355,7 +355,7 @@ def test_post_uses_a_certificate_approved_after_the_page_loaded(eligible_hmis, c
 
     assert (
         claims(response)["wasa_valid_upto_date"][0]["expiryDate"]
-        == (renewal.selected_submission.data["wasa_valid_until"])
+        == f"{renewal.selected_submission.data['wasa_valid_until']} 23:59:59"
     )
 
 

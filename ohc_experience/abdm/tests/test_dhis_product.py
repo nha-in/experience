@@ -120,7 +120,8 @@ def test_solution_handoff_uses_sandbox_client_id_and_approved_wasa(  # noqa: PLR
     assert payload["wasa_valid_upto_date"] == [
         {
             "milestone": terminal,
-            "expiryDate": source.data["wasa_valid_until"],
+            "issueDate": f"{source.data['wasa_date']} 00:00:00",
+            "expiryDate": f"{source.data['wasa_valid_until']} 23:59:59",
             "status": "active",
         },
     ]
@@ -324,13 +325,14 @@ def test_pending_renewal_preserves_current_certificate(eligible_hmis, encoder):
 
     assert handoff(eligible_hmis) == HANDOFF_URL
 
-    row = encoder.call_args.args[0]["wasa_valid_upto_date"][0]
-    assert row["expiryDate"] == original.valid_until.isoformat()
+    rows = encoder.call_args.args[0]["wasa_valid_upto_date"]
+    assert len(rows) == 1
+    assert rows[0]["expiryDate"] == f"{original.valid_until} 23:59:59"
 
 
-def test_approved_renewal_is_read_on_each_handoff(eligible_hmis, encoder):
+def test_approved_renewal_sends_current_then_previous(eligible_hmis, encoder):
     assert handoff(eligible_hmis) == HANDOFF_URL
-    original_expiry = encoder.call_args.args[0]["wasa_valid_upto_date"][0]["expiryDate"]
+    [original] = encoder.call_args.args[0]["wasa_valid_upto_date"]
     renewal = decide(
         eligible_hmis,
         request_renewal(
@@ -341,10 +343,47 @@ def test_approved_renewal_is_read_on_each_handoff(eligible_hmis, encoder):
 
     assert handoff(eligible_hmis) == HANDOFF_URL
 
-    row = encoder.call_args.args[0]["wasa_valid_upto_date"][0]
-    assert row["expiryDate"] != original_expiry
-    assert row["expiryDate"] == renewal.selected_submission.data["wasa_valid_until"]
-    assert row["milestone"] == "M3"
+    renewed = renewal.selected_submission.data
+    assert encoder.call_args.args[0]["wasa_valid_upto_date"] == [
+        {
+            "milestone": "M3",
+            "issueDate": f"{renewed['wasa_date']} 00:00:00",
+            "expiryDate": f"{renewed['wasa_valid_until']} 23:59:59",
+            "status": "active",
+        },
+        original,
+    ]
+
+
+def test_previous_certificate_keeps_its_real_status(eligible_hmis, encoder):
+    previous = current_wasa(eligible_hmis["product"])
+    decide(
+        eligible_hmis,
+        request_renewal(
+            eligible_hmis,
+            certificate=certificate_data(expires_in=90, audited_ago=1),
+        ),
+    )
+    previous.refresh_from_db()
+    previous.status = "expired"
+    previous.save(update_fields=["status"])
+
+    assert handoff(eligible_hmis) == HANDOFF_URL
+
+    rows = encoder.call_args.args[0]["wasa_valid_upto_date"]
+    assert [row["status"] for row in rows] == ["active", "expired"]
+
+
+def test_undated_certificate_sends_no_issue_date(eligible_hmis, encoder):
+    latest = current_wasa(eligible_hmis["product"])
+    del latest.data["wasa_date"]
+    latest.save(update_fields=["data"])
+
+    assert handoff(eligible_hmis) == HANDOFF_URL
+
+    [row] = encoder.call_args.args[0]["wasa_valid_upto_date"]
+    assert "issueDate" not in row
+    assert row["expiryDate"] == f"{latest.valid_until} 23:59:59"
 
 
 @pytest.mark.parametrize("status", ["revoked", "expired"])
