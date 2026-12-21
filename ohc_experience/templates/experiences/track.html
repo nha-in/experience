@@ -137,9 +137,9 @@
                   <p class="mt-2 text-sm leading-relaxed text-soft-foreground">
                     {% if tile.held %}
                       {{ item.application.title }} cannot be submitted: this product's registration was rejected. <a class="font-semibold text-primary no-underline hover:underline"
-   href="{% url 'experiences:product-support' product.reference %}">Raise a support ticket</a> to have it looked at again.
+    href="{% url 'experiences:product-support' product.reference %}">Raise a support ticket</a> to have it looked at again.
                     {% else %}
-                    {{ item.application.title }} opens once {% for review, url in locked_by %}{% if not forloop.first %}{% if forloop.last %} and {% else %}, {% endif %}{% endif %}<a class="font-semibold text-primary no-underline hover:underline"
+                      {{ item.application.title }} opens once {% for review, url in locked_by %}{% if not forloop.first %}{% if forloop.last %} and {% else %}, {% endif %}{% endif %}<a class="font-semibold text-primary no-underline hover:underline"
    href="{{ url }}">{{ review.title }}</a>{% endfor %} {{ locked_by|length|pluralize:'is,are' }} {% if tile.resubmit %}resubmitted{% else %}submitted{% endif %}.
                     {% endif %}
                   </p>
