@@ -3,13 +3,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from django.conf import settings
-from django.db.models import Exists
-from django.db.models import OuterRef
 from django.shortcuts import redirect
 from django.urls import reverse
 from django.views.generic import TemplateView
 
-from ohc_experience.experiences.models import Milestone
 from ohc_experience.experiences.models import Product
 from ohc_experience.organisations.selectors import get_membership_for
 from ohc_experience.users.permissions import is_nha_team
@@ -59,20 +56,9 @@ class LandingView(TemplateView):
 
 
 def successful_integrator_count() -> int:
-    """Products of verified organisations with an approved milestone: the
-    "Successful Integrators" query NHA publishes from.
-
-    Products, not organisations: a system integrator registers products for
-    many clients under one organisation.
-    """
-    approved = Milestone.objects.filter(
-        product=OuterRef("pk"),
-        application__status="approved",
-    )
-    return Product.objects.filter(
-        Exists(approved),
-        organisation__verification_status="verified",
-    ).count()
+    """Products holding a production client ID, as the Production approval
+    page's Approved tab counts them. NHCX goes live on the same M1 client ID."""
+    return Product.objects.exclude(production_client_id="").count()
 
 
 def indian_grouping(number: int) -> str:

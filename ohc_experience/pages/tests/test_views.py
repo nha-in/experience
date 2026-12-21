@@ -9,8 +9,6 @@ import pytest
 from django.core.cache import cache
 from django.urls import reverse
 
-from ohc_experience.experiences.models import ApplicationInstance
-from ohc_experience.experiences.models import Milestone
 from ohc_experience.experiences.models import Product
 from ohc_experience.organisations.models import Role
 from ohc_experience.organisations.tests.factories import MembershipFactory
@@ -188,38 +186,15 @@ class TestLandingView:
         assert response.redirect_chain == []
 
 
-def milestone_for(
-    organisation,
-    key="m1",
-    *,
-    status="approved",
-    enabled=True,
-    product="product",
-):
-    owner = UserFactory.create()
-    product, _ = Product.objects.get_or_create(
+def product_for(organisation, production_client_id="", slug="product"):
+    return Product.objects.create(
         organisation=organisation,
-        slug=product,
-        defaults={
-            "name": "Product",
-            "description": "A product",
-            "experience_type": "abdm",
-            "created_by": owner,
-        },
-    )
-    application = ApplicationInstance.objects.create(
-        reference=f"{organisation.pk}-{product.slug}-{key}",
-        application_type="abdm_sandbox_exit",
-        title=key.upper(),
-        product=product,
-        created_by=owner,
-        status=status,
-    )
-    return Milestone.objects.create(
-        product=product,
-        key=key,
-        application=application,
-        enabled=enabled,
+        slug=slug,
+        name="Product",
+        description="A product",
+        experience_type="abdm",
+        created_by=UserFactory.create(),
+        production_client_id=production_client_id,
     )
 
 
@@ -261,7 +236,7 @@ class TestLandingFigures:
         assert "Successful Integrators" in html
 
     def test_counts_successful_integrators_from_the_database(self, client):
-        milestone_for(verified(), "m1")
+        product_for(OrganisationFactory.create(), "prod_client_1")
 
         response = client.get(reverse("home"))
 
@@ -269,32 +244,20 @@ class TestLandingFigures:
         assert '<span class="sr-only">1</span>' in response.content.decode()
 
 
-def verified():
-    return OrganisationFactory.create(verification_status="verified")
-
-
 class TestSuccessfulIntegratorCount:
-    def test_counts_each_product_with_an_approved_milestone_once(self):
-        integrator = verified()
-        milestone_for(integrator, "m1")
-        milestone_for(integrator, "m2")
+    def test_counts_each_product_holding_a_production_client_id(self):
+        integrator = OrganisationFactory.create(verification_status="verified")
+        product_for(integrator, "prod_client_1")
         # A system integrator's second product, for another client.
-        milestone_for(integrator, "m1", product="client-app")
-        milestone_for(verified(), "uhi1")
-        # A milestone dropped after approval still counts, as in the query.
-        milestone_for(verified(), "m1", enabled=False)
+        product_for(integrator, "prod_client_2", slug="client-app")
+        # Re-verifying its details does not take a live product off the count.
+        editing = OrganisationFactory.create(verification_status="pending")
+        product_for(editing, "prod_client_3")
 
-        assert successful_integrator_count() == 4  # noqa: PLR2004
+        assert successful_integrator_count() == 3  # noqa: PLR2004
 
-    @pytest.mark.parametrize("status", ["pending", "withdrawn", "rejected"])
-    def test_leaves_out_an_organisation_that_is_not_verified(self, status):
-        milestone_for(OrganisationFactory.create(verification_status=status), "m1")
-
-        assert successful_integrator_count() == 0
-
-    @pytest.mark.parametrize("status", ["draft", "under_review", "query_raised"])
-    def test_leaves_out_a_product_without_an_approved_milestone(self, status):
-        milestone_for(verified(), "m1", status=status)
+    def test_leaves_out_a_product_still_waiting_for_its_production_client_id(self):
+        product_for(OrganisationFactory.create(verification_status="verified"))
 
         assert successful_integrator_count() == 0
 
