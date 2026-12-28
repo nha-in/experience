@@ -869,7 +869,11 @@ def organizations(request):
                 ),
             ),
         )
-    listed = permissions.visible_products(request.user).order_by(Lower("name"))
+    listed = (
+        permissions.visible_products(request.user)
+        .select_related("credential")
+        .order_by(Lower("name"))
+    )
     page = _page(
         request,
         rows.prefetch_related(
@@ -1115,7 +1119,11 @@ def organization_detail(request, slug):
     by_product = {}
     for item in requests:
         by_product.setdefault(item.product_id, []).append(item)
-    products = list(_products(request.user).filter(organisation=organization))
+    products = list(
+        _products(request.user)
+        .filter(organisation=organization)
+        .select_related("credential"),
+    )
     for product in products:
         product.requests = _request_groups(by_product.get(product.pk, []))
         product.wasa = _wasa_notice(_certification_context(request, product))

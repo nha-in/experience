@@ -190,6 +190,7 @@
             </h2>
             <p class="mt-0.5 text-xs text-soft-foreground">
               <span class="font-mono">{{ product.reference }}</span>
+              {% if product.credential %}· <span class="font-mono">{{ product.credential.client_id }}</span>{% endif %}
               {% if product.solution_type %}· {{ product.get_solution_type_display }}{% endif %}
             </p>
             {% if not product.requests.yours and not product.requests.theirs %}

@@ -10,7 +10,7 @@
       <dt class="text-xs text-soft-foreground">Products</dt>
       <dd class="mt-0.5">
         {% for product in products|slice:':3' %}
-          {{ product.name }}{% if not forloop.last %},{% endif %}
+          {{ product.name }}{% if product.credential %} (<span class="font-mono">{{ product.credential.client_id }}</span>){% endif %}{% if not forloop.last %},{% endif %}
         {% empty %}
           No products yet
         {% endfor %}

@@ -399,6 +399,7 @@ def populate_verification_page(page, user):
     for product in (
         permissions.visible_products(user)
         .filter(organisation_id__in=organisations)
+        .select_related("credential")
         .order_by(Lower("name"))
     ):
         products[product.organisation_id].append(product)

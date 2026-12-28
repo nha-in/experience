@@ -13,7 +13,8 @@
            href="{% url 'experiences:queue' %}{% if request.session.queue_query %}?{{ request.session.queue_query }}{% endif %}"><span aria-hidden="true">‹</span> Review queue</a>
         <h1 class="ui-hero-title text-[28px] sm:text-[30px] sm:leading-9">{{ staff_product.name }}</h1>
         <p class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-          <span class="inline-flex items-center gap-0.5"><span class="font-mono text-[13px] text-foreground">{{ reference }}</span>{% include 'components/copy_button.html' with value=reference label='product reference' %}</span>
+          <span class="font-mono text-[13px] text-foreground">{{ reference }}</span>
+          {% if credential %}<span aria-hidden="true">·</span><span class="inline-flex items-center gap-0.5"><span class="font-mono text-[13px] text-foreground">{{ credential.client_id }}</span>{% include 'components/copy_button.html' with value=credential.client_id label='Sandbox ID' %}</span>{% endif %}
           {% if staff_product.solution_type %}<span aria-hidden="true">·</span><span>{{ staff_product.get_solution_type_display }}</span>{% endif %}
           {% if staff_product.registered_at %}<span aria-hidden="true">·</span><span>Registered {% if registration.selected_submission_id %}<a class="font-semibold text-primary hover:underline"
    href="{% url 'experiences:submission' registration.pk registration.selected_submission_id %}">{{ staff_product.registered_at|date:'d/m/Y' }}</a>{% else %}{{ staff_product.registered_at|date:'d/m/Y' }}{% endif %}</span>{% endif %}

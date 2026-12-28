@@ -11,7 +11,8 @@
            href="{% url 'experiences:organization-detail' organisation.slug %}"><span aria-hidden="true">‹</span> {{ organisation.display_name }}</a>
         <h1 class="ui-hero-title text-[28px] sm:text-[30px] sm:leading-9">{{ staff_product.name }}</h1>
         <p class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-          <span class="inline-flex items-center gap-0.5"><span class="font-mono text-[13px] text-foreground">{{ staff_product.reference }}</span>{% include 'components/copy_button.html' with value=staff_product.reference label='product reference' %}</span>
+          <span class="font-mono text-[13px] text-foreground">{{ staff_product.reference }}</span>
+          {% if credential %}<span aria-hidden="true">·</span><span class="inline-flex items-center gap-0.5"><span class="font-mono text-[13px] text-foreground">{{ credential.client_id }}</span>{% include 'components/copy_button.html' with value=credential.client_id label='Sandbox ID' %}</span>{% endif %}
           {% if staff_product.solution_type %}<span aria-hidden="true">·</span><span>{{ staff_product.get_solution_type_display }}</span>{% endif %}
           {% if staff_product.registered_at %}<span aria-hidden="true">·</span><span>Registered {{ staff_product.registered_at|date:'d/m/Y' }}</span>{% endif %}
           <span aria-hidden="true">·</span>
