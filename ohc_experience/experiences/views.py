@@ -489,7 +489,7 @@ PRODUCT_EXPORT_HEADER = (
 WASA_EXPORT_HEADER = ("WASA issued on", "WASA valid until", "WASA agency")
 REVIEWER_PRODUCT_EXPORT_HEADER = (
     *PRODUCT_EXPORT_HEADER[:-1],
-    "Status",
+    "Product status",
     "Open requests",
     "Registered on",
     *WASA_EXPORT_HEADER,
@@ -522,14 +522,14 @@ def _with_registration(products):
     )
 
 
-def _export_status(organisation, product=None):
+def _product_status(product):
     """Production Approved once the production client ID is in; a product whose
-    registration was rejected says so; else the organisation's sandbox status."""
-    if product and product.production_client_id:
+    registration was rejected says so; else its organisation's sandbox status."""
+    if product.production_client_id:
         return "Production Approved"
-    if product and product.registration_rejected:
+    if product.registration_rejected:
         return "Registration rejected"
-    return organisation.get_verification_status_display()
+    return product.organisation.get_verification_status_display()
 
 
 def _product_export_rows(products, *, reviewer=False):
@@ -544,11 +544,7 @@ def _product_export_rows(products, *, reviewer=False):
             product.name,
             product.organisation.display_name,
             product.get_solution_type_display(),
-            *(
-                (_export_status(product.organisation, product), product.open_count)
-                if reviewer
-                else ()
-            ),
+            *((_product_status(product), product.open_count) if reviewer else ()),
             tables.day(product.registered_at),
             *(
                 (
@@ -713,13 +709,14 @@ ORGANISATION_EXPORT_HEADER = (
     "Owner",
     "Owner email",
     "Owner mobile",
-    "Status",
+    "Organisation status",
     "Products",
     "Open requests",
     "Registered on",
     "Verified on",
     "Product reference",
     "Product",
+    "Product status",
     *production_services.PRODUCT_DETAIL_HEADER,
     "Sandbox client ID",
     "Production client ID",
@@ -774,21 +771,22 @@ def _organisation_export_rows(organisations):
             owner.phone_number if owner else "",
         )
         counts = (
+            organisation.get_verification_status_display(),
             organisation.visible_product_count,
             organisation.open_count,
             tables.day(organisation.created_at),
             tables.day(organisation.verified_at),
         )
         if not organisation.export_products:
-            blank = len(production_services.PRODUCT_DETAIL_HEADER) + 4
-            yield (*profile, _export_status(organisation), *counts, *[""] * blank)
+            blank = len(production_services.PRODUCT_DETAIL_HEADER) + 5
+            yield (*profile, *counts, *[""] * blank)
         for product in organisation.export_products:
             yield (
                 *profile,
-                _export_status(organisation, product),
                 *counts,
                 product.reference,
                 product.name,
+                _product_status(product),
                 *production_services.detail_cells(
                     details[product.pk],
                     day=tables.day,

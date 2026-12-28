@@ -395,7 +395,8 @@ def test_the_organisation_export_carries_every_detail(environment, client):
         "HIE-CM M1, HIE-CM M2, HIE-CM M3, HIE-CM M4, UHI"
     )
     assert values["Product registered by"] == environment["applicant"].email
-    assert values["Status"] == "Sandbox approved"
+    assert values["Organisation status"] == "Sandbox approved"
+    assert values["Product status"] == "Sandbox approved"
 
 
 def test_list_exports_say_sandbox_or_production_status(environment, client):
@@ -404,18 +405,48 @@ def test_list_exports_say_sandbox_or_production_status(environment, client):
     product.save(update_fields=["production_client_id"])
     client.force_login(environment["admin"])
 
-    def status(url):
+    def status(url, column="Product status"):
         header, row = rows(client.get(reverse(url), {"export": "xlsx"}))
-        return row[header.index("Status")]
+        return row[header.index(column)]
 
-    assert status("experiences:organizations") == "Production Approved"
+    organisations = "experiences:organizations"
+    assert status(organisations, "Organisation status") == "Sandbox approved"
+    assert status(organisations) == "Production Approved"
     assert status("experiences:products") == "Production Approved"
     product.production_client_id = ""
     product.save(update_fields=["production_client_id"])
     organisation = environment["org"]
     organisation.set_verification(organisation.VerificationStatus.REJECTED)
-    assert status("experiences:organizations") == "Sandbox rejected"
+    assert status(organisations, "Organisation status") == "Sandbox rejected"
+    assert status(organisations) == "Sandbox rejected"
     assert status("experiences:products") == "Sandbox rejected"
+
+
+def test_organisation_export_status_matches_the_status_filter(environment, client):
+    organisation = environment["org"]
+    environment["product"].production_client_id = "PROD-1"
+    environment["product"].save(update_fields=["production_client_id"])
+    rejected, form = services.register_product(
+        organisation,
+        environment["applicant"],
+        data=product_data("Zeta clinic app"),
+    )
+    assert rejected, form.errors
+    rejected.review_items.filter(kind="product_registration").update(
+        status=ReviewItem.Status.REJECTED,
+    )
+    client.force_login(environment["admin"])
+    url = reverse("experiences:organizations")
+    header, *exported = rows(client.get(url, {"status": "verified", "export": "xlsx"}))
+    statuses = [
+        (row[header.index("Organisation status")], row[header.index("Product status")])
+        for row in exported
+    ]
+    assert sorted(statuses) == [
+        ("Sandbox approved", "Production Approved"),
+        ("Sandbox approved", "Registration rejected"),
+    ]
+    assert rows(client.get(url, {"status": "rejected", "export": "xlsx"}))[1:] == []
 
 
 def test_organisations_list_badges_an_organisation_with_a_product_in_production(

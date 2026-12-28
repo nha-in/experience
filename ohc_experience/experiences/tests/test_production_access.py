@@ -431,10 +431,11 @@ def test_list_tabs_search_and_export(environment, client):
     assert values["Approved milestones"] == "M1"
     assert values["Owner email"] == environment["applicant"].email
     assert values["Added by"] == environment["reviewer"].email
-    # The export is the register, whichever stage the screen is showing.
-    response = client.get(reverse("experiences:production-export"))
-    assert len(rows(response)) == 2
     assert "production-approved-" in response["Content-Disposition"]
+    # Pending, the default stage, leaves out the approved product.
+    response = client.get(reverse("experiences:production-export"))
+    assert len(rows(response)) == 1
+    assert "production-pending-" in response["Content-Disposition"]
 
 
 def test_integrator_and_reviewer_pages(environment, client):

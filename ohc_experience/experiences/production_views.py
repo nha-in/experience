@@ -129,15 +129,15 @@ def production_list(request):
 @never_cache
 @require_safe
 def production_export(request):
-    """The whole register, both stages, since a pending row is a record too."""
+    """The stage on screen, searched as on screen."""
     program = _program(request.user)
-    _stage, q = _filters(request)
-    query, _counts = production.listing(program, q=q)
+    stage, q = _filters(request)
+    query, _counts = production.listing(program, stage=stage, q=q)
     if "sort" in request.GET:
         query = query.order_by(*tables.sorting(request, COLUMNS, "-approved")[1])
     return tables.export_response(
         tables.export_format(request) or "xlsx",
-        "production-approved",
+        f"production-{stage}",
         production.EXPORT_HEADER,
         production.export_rows(program.with_certificate(query)),
     )
