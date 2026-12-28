@@ -19,6 +19,7 @@ from ohc_experience.experiences import workflows as services
 from ohc_experience.experiences.models import ReviewItem
 from ohc_experience.experiences.presentation import PRODUCT_STATUS_KEY
 from ohc_experience.experiences.presentation import product_statuses
+from ohc_experience.experiences.tests.test_tables import rows
 from ohc_experience.organisations.models import Membership
 from ohc_experience.organisations.models import Organisation
 from ohc_experience.organisations.models import Role
@@ -89,6 +90,13 @@ def test_pending_queries_cover_the_organisation_from_the_dashboard(environment, 
     assert list(queries.context["items"]) == [item]
     assert queries.context["selected_product"] is None
     assert environment["product"].name in queries.text
+    header, row = rows(
+        client.get(reverse("experiences:pending-queries"), {"export": "xlsx"}),
+    )
+    values = dict(zip(header, row, strict=True))
+    assert header[:2] == ["Sandbox client ID", "Production client ID"]
+    assert values["Sandbox client ID"] == environment["product"].credential.client_id
+    assert values["Reference"] == item.reference
 
 
 def test_pending_queries_narrow_to_the_product_named(environment, client):

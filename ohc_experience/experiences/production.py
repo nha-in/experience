@@ -385,15 +385,12 @@ PRODUCT_DETAIL_HEADER = (
     "Solution type",
     "Other solution type",
     "Applied milestones",
-    "Product registered on",
     "Product registered by",
 )
 
 EXPORT_HEADER = (
-    "Product reference",
-    "Product",
-    "Status",
-    *PRODUCT_DETAIL_HEADER,
+    "Sandbox client ID",
+    "Production client ID",
     "Organisation",
     "Type of entity",
     "Category",
@@ -404,10 +401,13 @@ EXPORT_HEADER = (
     "Owner",
     "Owner email",
     "Owner mobile",
+    "Product reference",
+    "Product",
+    "Status",
+    *PRODUCT_DETAIL_HEADER,
     "Approved milestones",
+    "Product registered on",
     "Production approved on",
-    "Sandbox client ID",
-    "Production client ID",
     "Production issue date",
     "Added on",
     "Added by",
@@ -440,14 +440,13 @@ def with_details(products):
     return products
 
 
-def detail_cells(product, day=_date):
+def detail_cells(product):
     """The PRODUCT_DETAIL_HEADER cells; needs with_details and created_by."""
     return (
         product.description,
         product.get_solution_type_display(),
         product.other_solution_type,
         ", ".join(product.applied_milestone_codes),
-        day(product.registered_at),
         product.created_by.email,
     )
 
@@ -528,10 +527,8 @@ def export_rows(query):
         )
         data = verification_data(organisation)
         yield (
-            product.reference,
-            product.name,
-            "Approved" if product.production_client_id else "Pending",
-            *detail_cells(product),
+            product.sandbox_client_id,
+            product.production_client_id,
             organisation.display_name,
             entity_types.get(organisation.entity_type, organisation.entity_type),
             categories.get(data.get("category"), data.get("category", "")),
@@ -542,10 +539,13 @@ def export_rows(query):
             owner.name if owner else "",
             owner.email if owner else "",
             owner.phone_number if owner else "",
+            product.reference,
+            product.name,
+            "Approved" if product.production_client_id else "Pending",
+            *detail_cells(product),
             ", ".join(product.approved_codes),
+            _date(product.registered_at),
             _date(product.first_exit_at),
-            product.sandbox_client_id,
-            product.production_client_id,
             _date(product.production_issued_on),
             _date(product.production_recorded_at),
             product.recorded_by_email,

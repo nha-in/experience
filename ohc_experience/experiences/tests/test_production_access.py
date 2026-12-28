@@ -423,6 +423,9 @@ def test_list_tabs_search_and_export(environment, client):
     assert values["Product description"] == product.description
     assert values["Applied milestones"]
     assert values["Product registered by"] == product.created_by.email
+    assert values["Product registered on"] == (
+        timezone.localtime(product.registered_at).date().isoformat()
+    )
     assert values["Status"] == "Approved"
     assert values["Type of entity"] == "Private company"
     assert values["Category"] == "Entity in India"

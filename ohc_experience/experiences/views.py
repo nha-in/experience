@@ -478,11 +478,11 @@ def _certificate_standing(standing):
 
 
 PRODUCT_EXPORT_HEADER = (
-    "Reference",
     "Sandbox client ID",
     "Production client ID",
-    "Product",
     "Organisation",
+    "Product reference",
+    "Product",
     "Solution type",
     "Registered on",
 )
@@ -538,11 +538,11 @@ def _product_export_rows(products, *, reviewer=False):
         "organisation",
     ):
         yield (
-            product.reference,
             _client_id(product),
             product.production_client_id,
-            product.name,
             product.organisation.display_name,
+            product.reference,
+            product.name,
             product.get_solution_type_display(),
             *((_product_status(product), product.open_count) if reviewer else ()),
             tables.day(product.registered_at),
@@ -694,6 +694,8 @@ def _organisation_columns():
 
 
 ORGANISATION_EXPORT_HEADER = (
+    "Sandbox client ID",
+    "Production client ID",
     "Organisation",
     "Name of the entity",
     "Type of entity",
@@ -712,14 +714,13 @@ ORGANISATION_EXPORT_HEADER = (
     "Organisation status",
     "Products",
     "Open requests",
-    "Registered on",
-    "Verified on",
     "Product reference",
     "Product",
     "Product status",
     *production_services.PRODUCT_DETAIL_HEADER,
-    "Sandbox client ID",
-    "Production client ID",
+    "Registered on",
+    "Verified on",
+    "Product registered on",
 )
 
 
@@ -774,25 +775,26 @@ def _organisation_export_rows(organisations):
             organisation.get_verification_status_display(),
             organisation.visible_product_count,
             organisation.open_count,
+        )
+        dates = (
             tables.day(organisation.created_at),
             tables.day(organisation.verified_at),
         )
         if not organisation.export_products:
-            blank = len(production_services.PRODUCT_DETAIL_HEADER) + 5
-            yield (*profile, *counts, *[""] * blank)
+            blank = [""] * (len(production_services.PRODUCT_DETAIL_HEADER) + 3)
+            yield ("", "", *profile, *counts, *blank, *dates, "")
         for product in organisation.export_products:
             yield (
+                _client_id(product),
+                product.production_client_id,
                 *profile,
                 *counts,
                 product.reference,
                 product.name,
                 _product_status(product),
-                *production_services.detail_cells(
-                    details[product.pk],
-                    day=tables.day,
-                ),
-                _client_id(product),
-                product.production_client_id,
+                *production_services.detail_cells(details[product.pk]),
+                *dates,
+                tables.day(product.registered_at),
             )
 
 
@@ -2379,11 +2381,13 @@ PENDING_COLUMNS = {
     ),
 }
 PENDING_EXPORT_HEADER = (
+    "Sandbox client ID",
+    "Production client ID",
+    "Organisation",
+    "Product",
     "Reference",
     "Type",
     "Request",
-    "Product",
-    "Organisation",
     "Status",
     "Open queries",
     "Submitted on",
@@ -2406,11 +2410,13 @@ def _query_state(item, *, reviewer):
 def _pending_export_rows(items, *, reviewer):
     for item in items:
         yield (
+            _client_id(item.product) if item.product_id else "",
+            item.product.production_client_id if item.product_id else "",
+            item.organisation.display_name,
+            item.product.name if item.product_id else "",
             item.reference,
             item.get_kind_display(),
             item.title,
-            item.product.name if item.product_id else "",
-            item.organisation.display_name,
             _query_state(item, reviewer=reviewer),
             item.unresolved_query_count,
             tables.day(item.submitted_at),
@@ -2454,7 +2460,7 @@ def pending_queries(request, reference=None):
         )
     sort, order = tables.sorting(request, PENDING_COLUMNS, "submitted")
     query = query.select_related(
-        "product",
+        "product__credential",
         "application",
         "organisation",
         "assignee",
@@ -3168,9 +3174,11 @@ def _queue_status_filter(status, visible):
 
 
 QUEUE_EXPORT_HEADER = (
-    "Reference",
-    "Product",
+    "Sandbox client ID",
+    "Production client ID",
     "Organisation",
+    "Product reference",
+    "Product",
     "Requests",
     "Approved",
     "Submitted on",
@@ -3216,9 +3224,11 @@ def _queue_export_rows(groups, user, matching):
     )
     for entry in entries:
         yield (
+            _client_id(entry.product),
+            entry.product.production_client_id,
+            entry.organisation.display_name,
             entry.reference,
             entry.title,
-            entry.organisation.display_name,
             "; ".join(_queue_request_label(item) for item in entry.matching_reviews),
             f"{len(entry.approved)} of {len(entry.reviews)}",
             tables.day(entry.submitted_at),

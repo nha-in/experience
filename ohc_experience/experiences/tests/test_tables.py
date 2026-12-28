@@ -140,14 +140,20 @@ def test_the_queue_sorts_by_product_and_downloads_every_entry(environment, clien
     exported = rows(
         client.get(url, {"scope": "all", "sort": "title", "export": "xlsx"}),
     )
-    assert exported[0][:3] == ["Reference", "Product", "Organisation"]
+    assert exported[0][:5] == [
+        "Sandbox client ID",
+        "Production client ID",
+        "Organisation",
+        "Product reference",
+        "Product",
+    ]
     assert len(exported) - 1 == response.context["page"].paginator.count
     workbook_rows = rows(
         client.get(url, {"scope": "all", "sort": "title", "export": "xlsx"}),
     )
     # Age is a number in Excel, so it sorts and sums there too.
-    assert [row[6] for row in workbook_rows[1:]] == [
-        int(row[6]) for row in exported[1:]
+    assert [row[8] for row in workbook_rows[1:]] == [
+        int(row[8]) for row in exported[1:]
     ]
 
 
@@ -305,7 +311,7 @@ def test_an_integrators_own_products_sort_and_export(environment, client):
         assert client.get(url, {"sort": sort}).context["table_sort"] == sort
     exported = rows(client.get(url, {"export": "xlsx"}))
     assert exported[0] == list(views.PRODUCT_EXPORT_HEADER)
-    assert [row[0] for row in exported[1:]] == [environment["product"].reference]
+    assert [row[3] for row in exported[1:]] == [environment["product"].reference]
 
 
 def test_product_and_organisation_exports_carry_client_ids(environment, client):
@@ -315,13 +321,20 @@ def test_product_and_organisation_exports_carry_client_ids(environment, client):
     client_id = product.credential.client_id
     client.force_login(environment["reviewer"])
     exported = rows(client.get(reverse("experiences:products"), {"export": "xlsx"}))
-    assert exported[0][:4] == [
-        "Reference",
+    assert exported[0][:5] == [
         "Sandbox client ID",
         "Production client ID",
+        "Organisation",
+        "Product reference",
         "Product",
     ]
-    assert exported[1][:4] == [product.reference, client_id, "PROD-1", product.name]
+    assert exported[1][:5] == [
+        client_id,
+        "PROD-1",
+        product.organisation.display_name,
+        product.reference,
+        product.name,
+    ]
     # No certificate yet: the WASA columns stay empty.
     assert exported[0][-3:] == ["WASA issued on", "WASA valid until", "WASA agency"]
     assert exported[1][-3:] == ["", "", ""]
@@ -339,8 +352,8 @@ def test_product_and_organisation_exports_carry_client_ids(environment, client):
     exported = rows(
         client.get(reverse("experiences:organizations"), {"export": "xlsx"}),
     )
-    assert exported[0][-2:] == ["Sandbox client ID", "Production client ID"]
-    assert exported[1][-2:] == [client_id, "PROD-1"]
+    assert exported[0][:2] == ["Sandbox client ID", "Production client ID"]
+    assert exported[1][:2] == [client_id, "PROD-1"]
 
 
 def test_exports_say_when_a_products_registration_was_rejected(environment, client):
@@ -368,11 +381,11 @@ def test_the_organisation_export_gives_each_product_a_row(environment, client):
         client.get(reverse("experiences:organizations"), {"export": "xlsx"}),
     )
     product_column = exported[0].index("Product")
-    assert [[row[product_column], *row[-2:]] for row in exported[1:]] == [
+    assert [[row[product_column], *row[:2]] for row in exported[1:]] == [
         [product.name, product.credential.client_id, ""],
         ["Zeta clinic app", "", ""],
     ]
-    assert {row[0] for row in exported[1:]} == {organisation.display_name}
+    assert {row[2] for row in exported[1:]} == {organisation.display_name}
 
 
 def test_the_organisation_export_carries_every_detail(environment, client):
