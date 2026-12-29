@@ -70,4 +70,4 @@ def forget_gaps(row, names):
     else:
         metadata.pop(LEGACY_GAPS, None)
     row.metadata = metadata
-    row.save(update_fields=["metadata"])
+    row.save(update_fields=["metadata", "updated_at"])

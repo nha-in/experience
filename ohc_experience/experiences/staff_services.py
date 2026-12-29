@@ -153,7 +153,7 @@ def set_staff_active(actor, pk, *, active, revision):
         Ticket.objects.filter(
             assignee=user,
             status__in=["open", "awaiting_integrator"],
-        ).update(assignee=None)
+        ).update(assignee=None, updated_at=timezone.now())
     staff_log(
         actor,
         user,

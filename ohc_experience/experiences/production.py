@@ -160,7 +160,7 @@ def _lock_for_change(actor, product):
 
 
 def _save(product, **fields):
-    Product.objects.filter(pk=product.pk).update(**fields)
+    Product.objects.filter(pk=product.pk).update(**fields, updated_at=timezone.now())
     for name, value in fields.items():
         setattr(product, name, value)
 

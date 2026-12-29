@@ -105,6 +105,13 @@ def test_recording_waits_for_an_approved_exit(environment):
     assert product.production_recorded_at is not None
 
 
+def test_recording_moves_updated_at(environment):
+    approve(environment)
+    before = Product.objects.get(pk=product_of(environment).pk).updated_at
+    record(environment, "PROD-1")
+    assert Product.objects.get(pk=product_of(environment).pk).updated_at > before
+
+
 def test_only_onboarding_approvers_record(environment):
     approve(environment)
     program = get_program()

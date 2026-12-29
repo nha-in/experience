@@ -386,7 +386,7 @@ class ProductRegistration(ApplicationFormDefinition):
         Product.objects.filter(
             pk=item.product_id,
             registered_at__isnull=True,
-        ).update(registered_at=item.decided_at)
+        ).update(registered_at=item.decided_at, updated_at=timezone.now())
         return ()
 
 

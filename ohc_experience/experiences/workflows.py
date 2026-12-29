@@ -274,7 +274,10 @@ def _snapshot(item, form, actor, *, completed):
     record = FormRecord.objects.select_for_update().get(pk=item.form_id)
     old = item.selected_submission
     data, uploads, multiple = submission_payload(form, old.data if old else {})
-    record.submissions.filter(is_current=True).update(is_current=False)
+    record.submissions.filter(is_current=True).update(
+        is_current=False,
+        updated_at=timezone.now(),
+    )
     # A new application gets a new occurrence; edits remain revisions of its pin.
     if old and old.origin_application_id == item.application_id:
         number = old.submission_number
@@ -313,13 +316,13 @@ def _snapshot(item, form, actor, *, completed):
     )
     synchronize_attachment_data(submission=snapshot, form=form, stored_data=data)
     snapshot.data = data
-    snapshot.save(update_fields=["data"])
+    snapshot.save(update_fields=["data", "updated_at"])
     item.selected_submission = snapshot
     if item.application_id:
         ApplicationFormUse.objects.filter(
             application=item.application,
             form=record,
-        ).update(selected_submission=snapshot)
+        ).update(selected_submission=snapshot, updated_at=timezone.now())
     audit(
         actor=actor,
         action=FORM_SUBMITTED if completed else "Draft saved",
@@ -1193,7 +1196,7 @@ def reuse_evidence(item, actor):
     ApplicationFormUse.objects.filter(
         application=item.application,
         form=item.form,
-    ).update(selected_submission=source)
+    ).update(selected_submission=source, updated_at=timezone.now())
     audit(
         actor=actor,
         action="Reused product evidence",
