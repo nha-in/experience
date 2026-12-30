@@ -37,9 +37,6 @@
         {% if asked %}
           <p class="mt-2" data-open-queries>
             The reviewer raised {{ asked|length|pluralize:'a query,queries' }} on {% for query in asked|one_per_field %}{% if not forloop.first %}{% if forloop.last %} and {% else %}, {% endif %}{% endif %}<span class="font-semibold">{% if query.field_key == 'form' %}the whole form{% else %}{{ query.field_label }}{% endif %}</span>{% endfor %}.
-            <a class="font-semibold text-primary no-underline hover:underline"
-               href="#query-{{ asked.0.pk }}"
-               data-query-link>{% if can_integrate %}Reply to the{% else %}View the{% endif %} {{ asked|length|pluralize:'query,queries' }}</a>
           </p>
         {% endif %}
       {% endif %}

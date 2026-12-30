@@ -613,10 +613,8 @@ def test_each_queried_field_leads_the_integrator_to_its_query(
         'The reviewer raised queries on <span class="font-semibold">Score</span> and '
         '<span class="font-semibold">the whole form</span>.'
     ) in alert
-    # It leads to the first of them, as Continue leads to the first gap.
-    assert (
-        f'href="#query-{first_score.pk}" data-query-link>Reply to the queries</a>'
-    ) in alert
+    # Edit is its only action: the reply boxes are in the queries card.
+    assert "data-query-link" not in alert
     # The form marks what was queried and links to it: the whole form above
     # the fields, a field in its own label. The questions stay in the queries
     # card, so a long one cannot stretch the grid.
@@ -634,7 +632,7 @@ def test_each_queried_field_leads_the_integrator_to_its_query(
     workflows.reply_query(second_score, integrator, "Page three.")
     alert, submitted = page()
     assert "Score" not in alert
-    assert f'href="#query-{form.pk}" data-query-link>Reply to the query</a>' in alert
+    assert 'a query on <span class="font-semibold">the whole form</span>.' in alert
     assert f'href="#query-{first_score.pk}"' not in submitted
     assert f'href="#query-{form.pk}"' in submitted
 
