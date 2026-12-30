@@ -5,7 +5,7 @@
     <div class="ui-hero-inner">
       <div class="ui-rise min-w-0">
         {% if item %}
-          <a class="ui-hero-back" href="{{ edited_product.get_absolute_url }}">‹ {{ edited_product.name }}</a>
+          <a class="ui-hero-back" href="{{ back.url }}">‹ {{ back.label }}</a>
         {% else %}
           <p class="ui-hero-eyebrow">Product</p>
         {% endif %}
@@ -57,7 +57,7 @@
             <div class="mt-8 flex flex-wrap items-center gap-4 border-t border-soft-border pt-6">
               {% if item %}
                 <a class="ui-btn ui-btn--outline ui-btn--size-sm no-underline"
-                   href="{{ edited_product.get_absolute_url }}">Cancel</a>
+                   href="{{ back.url }}">Cancel</a>
               {% endif %}
               <p class="min-w-[180px] flex-1 text-xs leading-relaxed text-soft-foreground">
                 {% if item and reviewer %}If you change the solution type or milestones, the next page shows what will happen before anything is saved.{% elif item %}Changes apply as soon as you save.{% else %}Register a product to start its milestone applications.{% endif %}

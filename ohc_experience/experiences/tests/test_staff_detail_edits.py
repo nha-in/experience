@@ -33,6 +33,13 @@ def product_edit_url(environment):
     return reverse("experiences:product-edit", args=[environment["product"].reference])
 
 
+def review_url(environment):
+    return reverse(
+        "experiences:product-detail",
+        args=[environment["product"].reference],
+    )
+
+
 def verification(environment):
     return ReviewItem.objects.get(
         organisation=environment["org"],
@@ -92,6 +99,7 @@ def test_staff_pages_offer_edit_only_with_review_write_access(environment, clien
         args=[environment["product"].reference],
     )
     detail = reverse("experiences:organization-detail", args=[environment["org"].slug])
+    review = review_url(environment)
     for user, offered in [
         (environment["admin"], True),
         (staff("", can_write=True), True),
@@ -102,11 +110,54 @@ def test_staff_pages_offer_edit_only_with_review_write_access(environment, clien
         for page, edit in [
             (overview, product_edit_url(environment)),
             (detail, org_edit_url(environment)),
+            (detail, product_edit_url(environment)),
+            (review, org_edit_url(environment)),
+            (review, product_edit_url(environment)),
         ]:
             assert (edit.encode() in client.get(page).content) is offered
         if not offered:
             assert client.get(org_edit_url(environment)).status_code == 403  # noqa: PLR2004
             assert client.get(product_edit_url(environment)).status_code == 403  # noqa: PLR2004
+
+
+def test_the_review_page_blocks_the_organisation_edit_until_it_is_decided(
+    environment,
+    client,
+):
+    ReviewItem.objects.filter(pk=verification(environment).pk).update(
+        status=ReviewItem.Status.IN_REVIEW,
+    )
+    client.force_login(environment["admin"])
+
+    page = client.get(review_url(environment)).content.decode()
+
+    assert org_edit_url(environment) not in page
+    assert "once the verification is decided" in page
+
+
+def test_an_edit_opened_from_the_review_page_returns_there(environment, client):
+    client.force_login(environment["admin"])
+    review = review_url(environment)
+    opened = f"?review={environment['product'].reference}"
+    for url, item, data in [
+        (
+            org_edit_url(environment),
+            verification(environment),
+            organisation_data(name="Corrected Health Systems"),
+        ),
+        (
+            product_edit_url(environment),
+            environment["product"].registration,
+            product_data(name="Corrected HMIS"),
+        ),
+    ]:
+        assert f'href="{review}"' in client.get(url + opened).content.decode()
+        response = client.post(
+            url + opened,
+            data | {"revision": item.selected_submission_id},
+        )
+        assert response.url == review
+        assert client.get(f"{url}?review=APP-0000-0").status_code == 404  # noqa: PLR2004
 
 
 def test_staff_still_cannot_change_a_milestone_form(environment):

@@ -39,7 +39,6 @@ from .wasa import current_wasa
 from .widgets import ListRadioSelect
 from .widgets import WasaCertificateInput
 
-
 MIN_DESCRIPTION_WORDS = 50
 
 

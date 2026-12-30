@@ -19,7 +19,7 @@
         {% if organization.verified_at %}<span class="text-xs text-soft-foreground">Verified {{ organization.verified_at|date:'d/m/Y' }}</span>{% endif %}
         {% if can_edit_details %}
           <a class="ui-btn ui-btn--outline ui-btn--size-sm mt-2 no-underline"
-             href="{% url 'experiences:organization-edit' organization.slug %}">Edit details</a>
+             href="{% url 'experiences:organization-edit' organization.slug %}">Edit organisation</a>
         {% endif %}
       </div>
       <div class="ui-rise w-full [animation-delay:.1s]">
@@ -187,7 +187,7 @@
       <section class="ui-card ui-card--layered ui-rise gap-0 overflow-hidden py-0"
                aria-labelledby="product-{{ product.pk }}-title">
         <div class="flex flex-wrap items-center gap-3 px-5 pt-4 pb-3.5">
-          <div class="min-w-0 flex-1">
+          <div class="min-w-0 flex-1 basis-full sm:basis-0">
             <h2 class="ui-card-title break-words" id="product-{{ product.pk }}-title">
               <a class="text-foreground hover:text-primary hover:underline"
                  href="{% url 'experiences:product-overview' product.reference %}">{{ product.name }}</a>
@@ -201,6 +201,10 @@
               <p class="mt-1.5 text-sm text-muted-foreground">Nothing to review.</p>
             {% endif %}
           </div>
+          {% if product.can_edit_details %}
+            <a class="ui-btn ui-btn--outline ui-btn--size-sm no-underline"
+               href="{% url 'experiences:product-edit' product.reference %}">Edit product<span class="sr-only"> {{ product.name }}</span></a>
+          {% endif %}
           {% if not product.requests.yours %}
             <a class="ui-btn ui-btn--outline ui-btn--size-sm no-underline"
                href="{% url 'experiences:product-overview' product.reference %}">Open product</a>

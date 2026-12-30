@@ -30,4 +30,5 @@ def test_an_imported_description_left_as_it_was_still_saves(lgd_lookup):
 
 @pytest.mark.parametrize("kwargs", [{"draft": True}, {"correcting": True}])
 def test_drafts_and_staff_corrections_skip_the_minimum(lgd_lookup, kwargs):
-    assert "description" not in form("Hospital software firm.", IMPORTED, **kwargs).errors
+    errors = form("Hospital software firm.", IMPORTED, **kwargs).errors
+    assert "description" not in errors

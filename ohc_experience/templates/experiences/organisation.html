@@ -5,8 +5,7 @@
     <div class="ui-hero-inner">
       <div class="ui-rise min-w-0">
         {% if reviewer %}
-          <a class="ui-hero-back"
-             href="{% url 'experiences:organization-detail' organisation.slug %}">‹ {{ organisation.display_name }}</a>
+          <a class="ui-hero-back" href="{{ back.url }}">‹ {{ back.label }}</a>
         {% else %}
           <p class="ui-hero-eyebrow">{{ organisation.noun|capfirst }} verification</p>
         {% endif %}

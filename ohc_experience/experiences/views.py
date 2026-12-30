@@ -621,6 +621,15 @@ def _can_correct(user, item):
     )
 
 
+def _edit_back(request, url, label):
+    """Where an edit returns to: the review page it was opened from, or `url`."""
+    if permissions.reviewer(request.user) and "review" in request.GET:
+        product = _product(request, request.GET["review"])
+        url = reverse("experiences:product-detail", args=[product.reference])
+        label = product.name
+    return {"url": url, "label": label}
+
+
 def _require_reviewer_area(user):
     if not permissions.reviewer(user):
         msg = "Only authorised reviewers can access organisations."
@@ -1149,6 +1158,7 @@ def organization_detail(request, slug):
     for product in products:
         product.requests = _request_groups(by_product.get(product.pk, []))
         product.wasa = _wasa_notice(_certification_context(request, product))
+        product.can_edit_details = _can_correct(request.user, product.registration)
     products.sort(key=lambda product: (not product.requests["yours"], product.name))
     if verification:
         verification.group = _request_group(verification)
@@ -1563,6 +1573,10 @@ def product_detail(request, reference):
     if verification_decision:
         # Decided in the top panel, so its details open right under it.
         verification_decision["opened"] = True
+    registration = visible_items.filter(
+        product=product,
+        kind="product_registration",
+    ).first()
     certification = _certification_context(request, product)
     production = (
         production_services.state(product)
@@ -1621,10 +1635,13 @@ def product_detail(request, reference):
             else "",
             min_note_length=services.MIN_REVIEW_TEXT,
             tracks=[row for row in tracks if row["tiles"]],
-            registration=visible_items.filter(
-                product=product,
-                kind="product_registration",
-            ).first(),
+            registration=registration,
+            can_edit_product=_can_correct(request.user, registration),
+            can_edit_organisation=bool(organisation_section)
+            and permissions.can_correct_details(
+                request.user,
+                organisation_section["item"],
+            ),
             certification=certification,
             credential=credential,
             can_revoke_credentials=_can_revoke_credentials(request.user, credential),
@@ -1776,6 +1793,11 @@ def organization_edit(request, slug):
     if not permissions.can_correct_details(request.user, item):
         msg = "You cannot edit this organisation's details."
         raise PermissionDenied(msg)
+    back = _edit_back(
+        request,
+        reverse("experiences:organization-detail", args=[org.slug]),
+        org.display_name,
+    )
     form = services.build_form(item, correcting=True)
     if request.method == "POST":
         try:
@@ -1792,7 +1814,7 @@ def organization_edit(request, slug):
                     messages.success(request, f"{capfirst(org.noun)} details updated.")
                 else:
                     messages.info(request, "Nothing was changed.")
-                return redirect("experiences:organization-detail", slug=org.slug)
+                return redirect(back["url"])
         except ValidationError as error:
             _error(request, error)
     return render(
@@ -1804,6 +1826,7 @@ def organization_edit(request, slug):
             form=form,
             organisation=org,
             page_title=f"{capfirst(org.noun)} details",
+            back=back,
             nav="organizations",
             can_edit=services.can_edit_review(item),
         ),
@@ -1863,6 +1886,7 @@ def product_edit(request, reference):
     staff = permissions.can_correct_details(request.user, item)
     if not staff:
         permissions.require_integrator(request.user, product.organisation)
+    back = _edit_back(request, product.get_absolute_url(), product.name)
     form = services.build_form(item, correcting=staff)
     confirmation = CorrectionConfirmForm(
         request.POST if "confirmed" in request.POST else None,
@@ -1887,7 +1911,7 @@ def product_edit(request, reference):
             )
             if saved:
                 _announce_product_save(request, form, staff=staff)
-                return redirect(product)
+                return redirect(back["url"])
             if go_ahead and getattr(form, "planned_changes", None):
                 messages.warning(
                     request,
@@ -1921,6 +1945,7 @@ def product_edit(request, reference):
             item=item,
             form=form,
             page_title="Edit product",
+            back=back,
             nav="organizations" if staff else "edit",
             # _context drops `product` for staff.
             edited_product=product,
