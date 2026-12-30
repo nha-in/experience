@@ -178,6 +178,7 @@ class OrganisationVerification(ApplicationFormDefinition):
     name = "Organisation verification"
     reuse_scope = FormReuseScope.ORGANISATION
     form_class = OrganisationForm
+    correction_kwargs = {"correcting": True}
     allow_approved_updates = True
     reject_reasons = ORGANISATION_REJECT_REASONS
 

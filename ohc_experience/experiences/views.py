@@ -1765,7 +1765,7 @@ def organization_edit(request, slug):
     if not permissions.can_correct_details(request.user, item):
         msg = "You cannot edit this organisation's details."
         raise PermissionDenied(msg)
-    form = services.build_form(item)
+    form = services.build_form(item, correcting=True)
     if request.method == "POST":
         try:
             item, form, saved = services.save_review_form(

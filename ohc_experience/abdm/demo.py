@@ -129,7 +129,15 @@ def demo_workbook(name="functional-report.xlsx", title="Functional testing repor
 def organisation_data(name="Medibase Technologies Private Limited"):
     return {
         "name": name,
-        "description": "Digital health systems for connected care.",
+        "description": (
+            "Digital health systems for connected care. We build hospital "
+            "information software used by clinics and district hospitals across "
+            "Karnataka, covering registration, outpatient queues, laboratory "
+            "orders, pharmacy stock and discharge summaries. Our team of forty "
+            "engineers and clinicians supports each site directly, and we want to "
+            "link patient records with ABHA so people can carry them between "
+            "providers."
+        ),
         "entity_type": "private_company",
         "category": "india",
         "website": "https://example.org",

@@ -40,6 +40,9 @@ from .widgets import ListRadioSelect
 from .widgets import WasaCertificateInput
 
 
+MIN_DESCRIPTION_WORDS = 50
+
+
 class OrganisationForm(ReviewForm):
     sections = (
         (
@@ -57,7 +60,12 @@ class OrganisationForm(ReviewForm):
         ),
     )
     name = forms.CharField(label="Name of the entity", max_length=255)
-    description = forms.CharField(widget=forms.Textarea(attrs={"rows": 3}))
+    description = forms.CharField(
+        help_text=f"At least {MIN_DESCRIPTION_WORDS} words.",
+        widget=forms.Textarea(
+            attrs={"rows": 3, "data-min-words": MIN_DESCRIPTION_WORDS},
+        ),
+    )
     entity_type = forms.ChoiceField(
         label="Type of entity",
         choices=[
@@ -135,10 +143,17 @@ class OrganisationForm(ReviewForm):
             "js/organisation-form.js",
             "js/website-requirement.js",
             "js/email-domain-callout.js",
+            "js/description-words.js",
         )
 
-    def __init__(self, *args, entity_type="", **kwargs):
+    def __init__(self, *args, entity_type="", correcting=False, **kwargs):
         super().__init__(*args, **kwargs)
+        self.correcting = correcting
+        if correcting:
+            # Staff fix what the integrator wrote; the minimum is the integrator's.
+            description = self.fields["description"]
+            description.help_text = ""
+            del description.widget.attrs["data-min-words"]
         if not isinstance(self.initial.get("logo", ""), str):
             # Logos were uploaded before they became links. An earlier upload
             # stays with its own revision and never prefills the link.
@@ -153,6 +168,16 @@ class OrganisationForm(ReviewForm):
         if self.is_bound:
             self._load_locations()
         self._location_choices()
+
+    def clean_description(self):
+        text = self.cleaned_data["description"]
+        words = len(text.split())
+        # Imported descriptions are mostly a few words; one left as it was still saves.
+        untouched = text.split() == str(self.initial.get("description", "")).split()
+        if self.draft or self.correcting or untouched or words >= MIN_DESCRIPTION_WORDS:
+            return text
+        msg = f"Write at least {MIN_DESCRIPTION_WORDS} words. This has {words}."
+        raise ValidationError(msg)
 
     def _lock_entity_type(self, entity_type):
         """The type of entity is settled at sign-up and read-only from then on.
