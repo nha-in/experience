@@ -23,6 +23,7 @@ from .models import FormAttachment
 from .models import FormRecord
 from .models import FormReuseScope
 from .models import ProductOutcome
+from .permissions import reviewer
 from .registry import registry
 
 REFERENCE_ALPHABET = string.ascii_uppercase + string.digits
@@ -125,7 +126,9 @@ def _json_value(value: Any) -> Any:
 def create_application(*, application_type: str, product, user):
     """Create a registered application and link its independent form records."""
     definition = registry.get(application_type)
-    if not product.organisation.memberships.filter(user=user).exists():
+    member = product.organisation.memberships.filter(user=user).exists()
+    # Staff start one only by adding a milestone, which checks their write access.
+    if not member and not reviewer(user):
         msg = _("Only an organisation member can start its application.")
         raise PermissionDenied(msg)
     application = ApplicationInstance.objects.create(

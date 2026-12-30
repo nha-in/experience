@@ -95,6 +95,9 @@ class ApplicationFormDefinition:
         """Extra constructor arguments, e.g. product state a field gates on."""
         return {}
 
+    #: Extra constructor arguments while staff correct a submitted form.
+    correction_kwargs: ClassVar[dict[str, object]] = {}
+
     @classmethod
     def submission_wait_reason(cls, item):
         """What the integrator can only wait out before submitting, if anything.
@@ -887,6 +890,11 @@ class ProgramDefinition:
         organisations.
         """
         return cls.milestones[key].predecessors
+
+    @classmethod
+    def unneeded_milestones(cls, solution_types):
+        """The milestones these solution types leave out, for programs that fix them."""
+        return set()
 
     @classmethod
     def evidence_keys(cls, key):

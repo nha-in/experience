@@ -4,9 +4,14 @@
   <div class="ui-hero">
     <div class="ui-hero-inner">
       <div class="ui-rise min-w-0">
-        <p class="ui-hero-eyebrow">{{ organisation.noun|capfirst }} verification</p>
+        {% if reviewer %}
+          <a class="ui-hero-back"
+             href="{% url 'experiences:organization-detail' organisation.slug %}">‹ {{ organisation.display_name }}</a>
+        {% else %}
+          <p class="ui-hero-eyebrow">{{ organisation.noun|capfirst }} verification</p>
+        {% endif %}
         <h1 class="ui-hero-title">{{ organisation.noun|capfirst }} details</h1>
-        <p class="ui-hero-lede">{{ organisation.display_name }} · Add your details and a supporting document for verification.</p>
+        <p class="ui-hero-lede">{{ organisation.display_name }} · {% if reviewer %}Correct its details. Its verification keeps its current decision.{% else %}Add your details and a supporting document for verification.{% endif %}</p>
       </div>
       <div class="ui-rise [animation-delay:.05s]">
         <span class="ui-kicker mb-2 block">Verification status</span>
@@ -33,15 +38,17 @@
                  value="{{ item.selected_submission_id|default:'' }}" />
           <div class="ui-card-content">
             {% include 'experiences/partials/form.html' %}
-            <p class="ui-alert ui-alert--info mt-6"
-               data-email-domain-callout
-               data-email="{{ request.user.email }}"
-               hidden>
-              You sign in as {{ request.user.email }}, which is not on this website's domain. Reviewers expect an address on your own domain — <a class="ui-prose-link" href="{% url 'account_email' %}">change your email address</a>.
-            </p>
+            {% if not reviewer %}
+              <p class="ui-alert ui-alert--info mt-6"
+                 data-email-domain-callout
+                 data-email="{{ request.user.email }}"
+                 hidden>
+                You sign in as {{ request.user.email }}, which is not on this website's domain. Reviewers expect an address on your own domain — <a class="ui-prose-link" href="{% url 'account_email' %}">change your email address</a>.
+              </p>
+            {% endif %}
             <div class="mt-8 flex flex-wrap items-center gap-4 border-t border-soft-border pt-6">
               <button class="ui-btn ui-btn--default ui-btn--size-sm" type="submit">
-                {% if item.submitted_at %}Resubmit{% else %}Submit{% endif %} for verification
+                {% if reviewer %}Save changes{% elif item.submitted_at %}Resubmit for verification{% else %}Submit for verification{% endif %}
               </button>
               {% if onboarding and organisation.is_onboarded %}
                 <a class="ui-btn ui-btn--ghost ui-btn--size-sm no-underline"

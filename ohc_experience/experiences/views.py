@@ -70,6 +70,7 @@ from ohc_experience.support.models import assign_ticket
 from ohc_experience.support.models import change_priority
 from ohc_experience.support.models import post_reply
 
+from . import corrections
 from . import credentials as credential_services
 from . import global_search
 from . import legacy
@@ -81,6 +82,7 @@ from .context_processors import navigation_context
 from .context_processors import product_scope
 from .context_processors import products_for
 from .forms import CallbackURLForm
+from .forms import CorrectionConfirmForm
 from .forms import SupportForm
 from .models import OUTCOME_EXPIRING_DAYS
 from .models import AuditEvent
@@ -584,6 +586,7 @@ def _integrator_dashboard(request):
         product.statuses = product_statuses(tracks, certification)
         product.wasa = _wasa_notice(certification)
         product.hold = product_hold_step(product)
+        product.staff_changes = corrections.unseen(product)
     requests = permissions.review_requests(request.user)
     context = _context(
         request,
@@ -606,6 +609,14 @@ def _integrator_dashboard(request):
             requests.filter(kind=ReviewItem.Kind.ORGANISATION).first(),
         )
     return render(request, "experiences/dashboard.html", context)
+
+
+def _can_correct(user, item):
+    return bool(
+        item
+        and permissions.can_correct_details(user, item)
+        and services.can_edit_review(item),
+    )
 
 
 def _require_reviewer_area(user):
@@ -1148,6 +1159,7 @@ def organization_detail(request, slug):
                 )
             },
             verification=verification,
+            can_edit_details=_can_correct(request.user, verification),
             withdrawn_verification=verification if withdrawn else None,
             withdrawn_at=services.withdrawn_at(verification) if withdrawn else None,
             verification_awaits_product=awaits_product,
@@ -1668,6 +1680,7 @@ def product_overview(request, reference):
             experience_program=program,
             # _context keeps `product` for an integrator's own product.
             staff_product=product,
+            can_edit_details=_can_correct(request.user, product.registration),
             organisation=product.organisation,
             requests=_request_groups(items),
             certification=certification,
@@ -1741,6 +1754,53 @@ def organisation(request):
 
 @login_required
 @require_http_methods(["GET", "POST"])
+def organization_edit(request, slug):
+    _require_reviewer_area(request.user)
+    org = get_object_or_404(permissions.visible_organisations(request.user), slug=slug)
+    item = get_object_or_404(
+        ReviewItem,
+        organisation=org,
+        kind=ReviewItem.Kind.ORGANISATION,
+    )
+    if not permissions.can_correct_details(request.user, item):
+        msg = "You cannot edit this organisation's details."
+        raise PermissionDenied(msg)
+    form = services.build_form(item)
+    if request.method == "POST":
+        try:
+            item, form, saved = services.save_review_form(
+                item,
+                request.user,
+                data=request.POST,
+                files=request.FILES,
+                submit=True,
+                expected_revision=request.POST.get("revision", ""),
+            )
+            if saved:
+                if form.corrected_fields:
+                    messages.success(request, f"{capfirst(org.noun)} details updated.")
+                else:
+                    messages.info(request, "Nothing was changed.")
+                return redirect("experiences:organization-detail", slug=org.slug)
+        except ValidationError as error:
+            _error(request, error)
+    return render(
+        request,
+        "experiences/organisation.html",
+        _context(
+            request,
+            item=item,
+            form=form,
+            organisation=org,
+            page_title=f"{capfirst(org.noun)} details",
+            nav="organizations",
+            can_edit=services.can_edit_review(item),
+        ),
+    )
+
+
+@login_required
+@require_http_methods(["GET", "POST"])
 def product_create(request):
     org = _organisation(request)
     permissions.require_integrator(request.user, org)
@@ -1772,14 +1832,38 @@ def product_create(request):
     )
 
 
+def _announce_product_save(request, form, *, staff):
+    name = form.cleaned_data["name"]
+    if not staff:
+        messages.success(request, "Product updated.")
+    elif form.planned_changes:
+        messages.success(request, f"{name} changed. The integrator has been told.")
+    elif form.corrected_fields:
+        messages.success(request, f"{name} details updated.")
+    else:
+        messages.info(request, "Nothing was changed.")
+
+
 @login_required
 @require_http_methods(["GET", "POST"])
 def product_edit(request, reference):
     product = _product(request, reference)
-    permissions.require_integrator(request.user, product.organisation)
     item = product.review_items.get(kind="product_registration")
-    form = services.build_form(item)
-    if request.method == "POST":
+    staff = permissions.can_correct_details(request.user, item)
+    if not staff:
+        permissions.require_integrator(request.user, product.organisation)
+    form = services.build_form(item, correcting=staff)
+    confirmation = CorrectionConfirmForm(
+        request.POST if "confirmed" in request.POST else None,
+    )
+    # Going back keeps the version staff started from, so a save made since is
+    # caught rather than overwritten.
+    revision = item.selected_submission_id
+    if "edit_again" in request.POST:
+        form = services.build_form(item, data=request.POST, correcting=staff)
+        revision = request.POST.get("revision", "")
+    elif request.method == "POST":
+        go_ahead = confirmation.cleaned_data if confirmation.is_valid() else {}
         try:
             item, form, saved = services.save_review_form(
                 item,
@@ -1787,10 +1871,18 @@ def product_edit(request, reference):
                 data=request.POST,
                 submit=True,
                 expected_revision=request.POST.get("revision", ""),
+                correction_reason=go_ahead.get("reason", ""),
+                confirmed=go_ahead.get("confirmed", ""),
             )
             if saved:
-                messages.success(request, "Product updated.")
+                _announce_product_save(request, form, staff=staff)
                 return redirect(product)
+            if go_ahead and getattr(form, "planned_changes", None):
+                messages.warning(
+                    request,
+                    "This product changed while you were reading. "
+                    "Check the new list, then confirm again.",
+                )
         except ValidationError as error:
             _error(request, error)
     approved_selections = [
@@ -1818,14 +1910,37 @@ def product_edit(request, reference):
             item=item,
             form=form,
             page_title="Edit product",
-            nav="edit",
+            nav="organizations" if staff else "edit",
+            # _context drops `product` for staff.
+            edited_product=product,
             can_edit=services.can_edit_review(item),
             edit_blocked=services.edit_blocked_reason(item),
             gap_notices=legacy.notices(product),
             approved_selections=approved_selections,
             under_review_selections=under_review_selections,
+            revision=revision,
+            planned_changes=getattr(form, "planned_changes", None),
+            confirmation=confirmation,
+            posted=[
+                (name, value)
+                for name, values in request.POST.lists()
+                if name not in {"csrfmiddlewaretoken", *confirmation.fields}
+                for value in values
+            ],
         ),
     )
+
+
+@login_required
+@require_POST
+def acknowledge_corrections(request, reference):
+    product = _product(request, reference)
+    services.acknowledge_corrections(
+        product,
+        request.user,
+        request.POST.getlist("change"),
+    )
+    return redirect(product)
 
 
 @login_required
@@ -1875,6 +1990,7 @@ def overview(request, reference):
         )[:6],
         certification=certification,
         registration_rejected=services.registration_rejected(product),
+        staff_changes=corrections.unseen(product),
     )
     _lock_tiles(product, context["tracks"])
     registration = product.registration
@@ -2254,6 +2370,11 @@ def track(request, reference, track_code):
             track=track_data,
             tile=tile,
             next_step=next_step,
+            staff_changes=corrections.unseen(product),
+            track_removed=product.milestones.filter(
+                enabled=False,
+                key__in=track_data["definition"].keys,
+            ).exists(),
             documents=track_documents(track_data),
             documents_view=request.GET.get("view") == "documents",
             callback_missing=item and services.callback_missing(item),

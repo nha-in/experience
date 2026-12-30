@@ -33,6 +33,7 @@ from ohc_experience.experiences.services import submission_payload
 from ohc_experience.experiences.services import synchronize_attachment_data
 from ohc_experience.organisations.models import Organisation
 
+from . import corrections
 from .models import REVIEWER_ASSIGNED
 from .models import REVIEWER_UNASSIGNED
 from .models import AuditEvent
@@ -44,6 +45,7 @@ from .models import ReviewQuery
 from .notifications import notify_decision
 from .notifications import notify_review
 from .permissions import can_assign
+from .permissions import can_correct_details
 from .permissions import eligible_reviewer
 from .permissions import require_decider
 from .permissions import require_integrator
@@ -200,7 +202,7 @@ def organisation_review(organisation, user):
     return item
 
 
-def build_form(item, *, data=None, files=None, draft=False):
+def build_form(item, *, data=None, files=None, draft=False, correcting=False):
     submission = item.selected_submission
     inherited = bool(
         submission
@@ -241,9 +243,62 @@ def build_form(item, *, data=None, files=None, draft=False):
         existing_files=dict(existing),
         draft=draft,
         **item.definition.form_kwargs(item),
+        **(item.definition.correction_kwargs if correcting else {}),
     )
     form.schema_version = item.definition.schema_version
     return form
+
+
+def _record_correction(item, actor, form, before, reason):
+    """A staff correction leaves the request's decision as it was.
+
+    It is not a submission: `earlier_queries` counts those, and a reviewer's
+    open queries must survive it.
+    """
+    changes = form.planned_changes
+    detail = {
+        "submission_id": item.selected_submission_id,
+        "before": before,
+        "after": item.selected_submission.data,
+    }
+    if not changes:
+        note = f"Changed: {', '.join(form.corrected_fields)}."
+        audit(
+            actor=actor,
+            action="Details corrected",
+            item=item,
+            detail=detail | {"note": note},
+        )
+        return
+    event = audit(
+        actor=actor,
+        action="Solution type or milestones changed",
+        item=item,
+        detail=detail | {"reason": reason, "note": changes["summary"]},
+    )
+    item.form.metadata.setdefault(corrections.UNSEEN, []).append(event.pk)
+    item.form.save(update_fields=["metadata", "updated_at"])
+    _notice(
+        item,
+        "corrected",
+        note=changes["summary"],
+        reason=reason,
+        after_commit=True,
+    )
+
+
+@transaction.atomic
+def acknowledge_corrections(product, actor, seen):
+    """Clear the staff changes this member was shown, for the whole team."""
+    require_integrator(actor, product.organisation)
+    item = _lock_review(product.registration.pk)
+    unseen = item.form.metadata.get(corrections.UNSEEN, [])
+    kept = [pk for pk in unseen if str(pk) not in seen]
+    if kept == unseen:
+        return
+    item.form.metadata[corrections.UNSEEN] = kept
+    item.form.save(update_fields=["metadata", "updated_at"])
+    audit(actor=actor, action="NHA changes acknowledged", item=item)
 
 
 def _complete_submission(item, actor, *, defer_notifications=False):
@@ -270,7 +325,7 @@ def _request_review(item, *, defer_notifications=False):
     _notice(item, "received", after_commit=defer_notifications)
 
 
-def _snapshot(item, form, actor, *, completed):
+def _snapshot(item, form, actor, *, completed, correction=False):
     record = FormRecord.objects.select_for_update().get(pk=item.form_id)
     old = item.selected_submission
     data, uploads, multiple = submission_payload(form, old.data if old else {})
@@ -299,12 +354,14 @@ def _snapshot(item, form, actor, *, completed):
         data=data,
         field_schema=form_field_schema(form),
         schema_version=form.schema_version,
-        metadata={"complete": completed},
+        metadata={"complete": completed}
+        | ({"corrected_by": actor.display_name} if correction else {}),
         valid_until=item.definition.snapshot_valid_until(form),
         status="completed" if completed else "needs_changes",
         submission_number=number,
         revision=revision,
-        submitted_by=actor,
+        # The applicant stays the contact for emails, exports and review pages.
+        submitted_by=old.submitted_by if correction else actor,
     )
     clone_current_attachments(source=old, destination=snapshot, form=form)
     store_uploads(
@@ -323,6 +380,8 @@ def _snapshot(item, form, actor, *, completed):
             application=item.application,
             form=record,
         ).update(selected_submission=snapshot, updated_at=timezone.now())
+    if correction:
+        return snapshot
     audit(
         actor=actor,
         action=FORM_SUBMITTED if completed else "Draft saved",
@@ -724,6 +783,12 @@ def project_product(item, actor, *, product_values, solution_type, selections):
         ],
     )
     product.milestones.exclude(key__in=new_keys).update(enabled=False)
+    returning = set(
+        product.milestones.filter(key__in=new_keys, enabled=False).values_list(
+            "key",
+            flat=True,
+        ),
+    )
     for key in program.ordered_milestones():
         if key not in new_keys:
             continue
@@ -767,6 +832,36 @@ def project_product(item, actor, *, product_values, solution_type, selections):
             item=item,
             detail={"milestone": key},
         )
+    _relink_dependants(product, program, item.organisation, returning)
+
+
+def _relink_dependants(product, program, organisation, returning):
+    """Point milestones waiting on one just removed at what replaced it.
+
+    UHI builds on M1 or P1, so it would stay locked behind M1 on a move to PHR.
+    One in `returning` was removed earlier and is waited on again.
+    """
+    enabled = product.milestones.filter(enabled=True)
+    stale = ApplicationDependency.objects.filter(
+        application__milestone__in=enabled,
+        depends_on__milestone__enabled=False,
+    )
+    waiting = set(
+        enabled.filter(application__dependency_links__in=stale).values_list(
+            "key",
+            flat=True,
+        ),
+    )
+    for milestone in enabled.exclude(application__status="approved"):
+        needs = set(program.milestone_predecessors(milestone.key, organisation))
+        if milestone.key not in waiting:
+            needs &= returning
+        for replacement in enabled.filter(key__in=needs):
+            ApplicationDependency.objects.get_or_create(
+                application=milestone.application,
+                depends_on=replacement.application,
+            )
+    stale.delete()
 
 
 def _require_editable_submission(item, *, submit):
@@ -782,6 +877,28 @@ def _require_editable_submission(item, *, submit):
         raise ValidationError(msg)
 
 
+def _save_correction(item, actor, form, reason, confirmed):
+    """Save what staff changed. False while a planned change needs confirming."""
+    form.corrected_fields = corrections.corrected_fields(form)
+    form.planned_changes = changes = (
+        corrections.planned(item, form.cleaned_data)
+        if item.kind == ReviewItem.Kind.PRODUCT
+        else None
+    )
+    if changes and not (reason and confirmed == changes["token"]):
+        return False
+    if not (changes or form.corrected_fields):
+        return True
+    before = item.selected_submission.data
+    item.definition.on_submit(item, form.cleaned_data, actor)
+    _snapshot(item, form, actor, completed=True, correction=True)
+    _record_correction(item, actor, form, before, reason)
+    item.save()
+    if changes:
+        _record_released(item.organisation, defer_notifications=True)
+    return True
+
+
 @transaction.atomic
 def save_review_form(  # noqa: PLR0913
     item,
@@ -791,9 +908,19 @@ def save_review_form(  # noqa: PLR0913
     files=None,
     submit=False,
     expected_revision=None,
+    correction_reason="",
+    confirmed="",
 ):
+    """Save this form. Returns the item, the form and whether it was saved.
+
+    A staff change to the solution type or milestones saves only with a reason
+    and the token of the list they confirmed. After a staff save the form says
+    what it did: that list as `planned_changes`, and the `corrected_fields`.
+    """
     item = _lock_review(item.pk)
-    require_integrator(actor, item.organisation)
+    correcting = can_correct_details(actor, item)
+    if not correcting:
+        require_integrator(actor, item.organisation)
     _require_editable_submission(item, submit=submit)
     if expected_revision is not None and str(item.selected_submission_id or "") != str(
         expected_revision,
@@ -809,11 +936,20 @@ def save_review_form(  # noqa: PLR0913
         reason = item.definition.submission_block_reason(item)
         if reason:
             raise ValidationError(reason)
-    form = build_form(item, data=data, files=files, draft=not submit)
+    form = build_form(
+        item,
+        data=data,
+        files=files,
+        draft=not submit,
+        correcting=correcting,
+    )
     if not form.is_valid():
         return item, form, False
-    _save_valid_review_form(item, actor, form, submit=submit)
-    return item, form, True
+    if not correcting:
+        _save_valid_review_form(item, actor, form, submit=submit)
+        return item, form, True
+    saved = _save_correction(item, actor, form, correction_reason, confirmed)
+    return item, form, saved
 
 
 def _save_valid_review_form(item, actor, form, *, submit, defer_notifications=False):

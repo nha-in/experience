@@ -72,7 +72,10 @@
     {% else %}
       <div class="ui-float grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
         <div class="ui-rise min-w-0 xl:col-start-1 xl:row-start-1 [animation-delay:.1s]">
-          {% if next_step %}
+          {% if staff_changes %}
+            <div class="mb-6">{% include 'experiences/partials/staff_changes.html' %}</div>
+          {% endif %}
+          {% if next_step and not staff_changes or next_step.tone == 'warning' %}
             <div class="mb-6">{% include 'experiences/partials/next_step.html' %}</div>
           {% endif %}
           <section class="ui-card ui-card--layered" id="milestone-detail">
@@ -180,16 +183,22 @@
       </div>
     {% endif %}
   {% else %}
-    <div class="ui-float ui-card ui-card--layered items-center px-5 py-11 text-center">
+    {% if staff_changes %}
+      <div class="ui-float mb-6">{% include 'experiences/partials/staff_changes.html' %}</div>
+    {% endif %}
+    <div class="{% if not staff_changes %}ui-float{% endif %} ui-card ui-card--layered items-center px-5 py-11 text-center">
       <h2 class="text-[15px] font-semibold">
         {% if track.definition.keys %}This track is not applied for{% else %}No milestones published yet{% endif %}
         <span class="font-normal text-soft-foreground">· {{ track.definition.code }}</span>
       </h2>
       <p class="max-w-[460px] text-sm text-muted-foreground">
-        {% if track.definition.keys %}Add this track to the product to start its milestone applications.{% else %}{{ track.definition.description }}{% endif %}
+        {% if staff_changes and track_removed %}This track is no longer part of this product. If you still need it, raise a support ticket.{% elif track.definition.keys %}Add this track to the product to start its milestone applications.{% else %}{{ track.definition.description }}{% endif %}
       </p>
       <div class="flex flex-wrap justify-center gap-2">
-        {% if track.definition.keys and can_integrate %}
+        {% if staff_changes and track_removed %}
+          <a class="ui-btn ui-btn--outline ui-btn--size-sm no-underline"
+             href="{% url 'experiences:product-support' product.reference %}">Raise a support ticket</a>
+        {% elif track.definition.keys and can_integrate %}
           <a class="ui-btn ui-btn--outline ui-btn--size-sm no-underline"
              href="{% url 'experiences:product-edit' product.reference %}">Edit product</a>
         {% elif not track.definition.keys %}

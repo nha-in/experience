@@ -1,0 +1,91 @@
+{% load careui %}
+
+{# What a staff change to the solution type or milestones does, shown before it is saved. Context: planned_changes, confirmation, posted, edited_product. #}
+<form id="correction-confirm"
+      class="ui-card ui-card--layered"
+      method="post"
+      novalidate
+      aria-labelledby="correction-heading">
+  {% csrf_token %}
+  {% for name,value in posted %}<input type="hidden" name="{{ name }}" value="{{ value }}" />{% endfor %}
+  <input type="hidden" name="confirmed" value="{{ planned_changes.token }}" />
+  <div class="ui-card-content flex flex-col gap-6 text-base leading-relaxed">
+    <div class="ui-alert ui-alert--warning" role="alert">
+      <div class="flex-1">
+        <h2 class="text-lg font-bold" id="correction-heading">Stop and check. Nothing is saved yet.</h2>
+        <p class="mt-1 text-base">
+          {% if planned_changes.work_changes %}This changes the work {{ edited_product.organisation.display_name }} has to do for {{ edited_product.name }}.{% else %}This changes how {{ edited_product.name }} is listed. Its milestones stay the same.{% endif %} Go ahead only if you are sure it is right.
+        </p>
+      </div>
+    </div>
+    {% if confirmation.errors %}
+      {% include 'components/form_errors.html' with form=confirmation %}
+    {% endif %}
+    {% if planned_changes.types %}
+      <section>
+        <h3 class="text-lg font-bold">The solution type changes</h3>
+        <p class="mt-1">
+          From <strong>{{ planned_changes.types.0 }}</strong> to <strong>{{ planned_changes.types.1 }}</strong>. Lists and exports will show the new type.
+        </p>
+      </section>
+    {% endif %}
+    {% if planned_changes.removed %}
+      <section>
+        <h3 class="text-lg font-bold">
+          {{ planned_changes.removed|length }} milestone{{ planned_changes.removed|length|pluralize }} will be removed
+        </h3>
+        <p class="mt-1">
+          The integrator can no longer open or submit {{ planned_changes.removed|length|pluralize:"it,them" }}. Anything already filled in is kept, and comes back if the milestone is added again.
+        </p>
+        {% include 'experiences/partials/correction_milestones.html' with rows=planned_changes.removed badge="Removed" badge_tone="destructive" only %}
+      </section>
+    {% endif %}
+    {% if planned_changes.added %}
+      <section>
+        <h3 class="text-lg font-bold">
+          {{ planned_changes.added|length }} milestone{{ planned_changes.added|length|pluralize }} will be added
+        </h3>
+        <p class="mt-1">
+          The integrator has to complete and submit {{ planned_changes.added|length|pluralize:"it,each of them" }}.
+        </p>
+        {% include 'experiences/partials/correction_milestones.html' with rows=planned_changes.added badge="Added" badge_tone="info" only %}
+      </section>
+    {% endif %}
+    {% if planned_changes.details %}
+      <section>
+        <h3 class="text-lg font-bold">Also changing</h3>
+        <ul class="mt-1 flex flex-col gap-1">
+          {% for line in planned_changes.details %}<li>{{ line }}</li>{% endfor %}
+        </ul>
+      </section>
+    {% endif %}
+    {% if planned_changes.kept %}
+      <section>
+        <h3 class="text-lg font-bold">These stay as they are</h3>
+        {% include 'experiences/partials/correction_milestones.html' with rows=planned_changes.kept only %}
+      </section>
+    {% endif %}
+    <section class="flex flex-col gap-5 border-t border-soft-border pt-6">
+      <div>
+        <h3 class="text-lg font-bold">The integrator will be told</h3>
+        <p class="mt-1">They get an email and a notice in the portal listing these changes, with your reason.</p>
+      </div>
+      {% ui_field confirmation.reason %}
+      <div>
+        <label class="flex cursor-pointer items-start gap-3 font-semibold"
+               for="{{ confirmation.understood.id_for_label }}">
+          {{ confirmation.understood }}
+          <span>{% if planned_changes.work_changes %}I understand this changes what the integrator has to complete.{% else %}I have checked that the new solution type is right.{% endif %}</span>
+        </label>
+        {% for error in confirmation.understood.errors %}<p class="ui-error mt-1">{{ error }}</p>{% endfor %}
+      </div>
+      <div class="flex flex-wrap items-center justify-end gap-3">
+        <button class="ui-btn ui-btn--outline ui-btn--size-sm"
+                type="submit"
+                name="edit_again"
+                value="1">Go back and edit</button>
+        <button class="ui-btn ui-btn--default ui-btn--size-sm" type="submit">Yes, change this product</button>
+      </div>
+    </section>
+  </div>
+</form>

@@ -17,6 +17,10 @@
       <div class="ui-rise flex shrink-0 flex-col items-start gap-1 [animation-delay:.05s] sm:items-end">
         {% include 'experiences/partials/status.html' with status=organization.verification_status label=organization.get_verification_status_display %}
         {% if organization.verified_at %}<span class="text-xs text-soft-foreground">Verified {{ organization.verified_at|date:'d/m/Y' }}</span>{% endif %}
+        {% if can_edit_details %}
+          <a class="ui-btn ui-btn--outline ui-btn--size-sm mt-2 no-underline"
+             href="{% url 'experiences:organization-edit' organization.slug %}">Edit details</a>
+        {% endif %}
       </div>
       <div class="ui-rise w-full [animation-delay:.1s]">
         <div class="grid gap-3 lg:grid-cols-3">

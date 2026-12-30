@@ -1,0 +1,32 @@
+{# What NHA staff changed on this product, until someone on its team says they have seen it. Context: staff_changes, product, can_integrate. #}
+<section class="ui-alert--warning flex flex-col gap-4 rounded-xl border p-4 sm:flex-row sm:items-start sm:justify-between sm:px-5"
+         aria-labelledby="staff-changes-heading">
+  <div class="min-w-0">
+    <h2 class="text-base font-semibold" id="staff-changes-heading">The NHA team changed this product</h2>
+    {% for change in staff_changes %}
+      <div class="mt-2 text-sm leading-relaxed">
+        <p>{{ change.detail.note|linebreaksbr }}</p>
+        <p class="mt-1">
+          <span class="font-semibold">Reason:</span> {{ change.detail.reason }}
+        </p>
+        <p class="mt-1 text-xs">
+          <time datetime="{{ change.created_at|date:'c' }}">{{ change.created_at|date:'d/m/Y, H:i' }} IST</time>
+        </p>
+      </div>
+    {% endfor %}
+    <p class="mt-3 text-sm">You do not need to approve this. Your milestones are up to date, so carry on from there.</p>
+    <p class="mt-1 text-sm">
+      Not what you expected? <a class="font-semibold underline underline-offset-4"
+    href="{% url 'experiences:product-support' product.reference %}">Raise a support ticket</a>.
+    </p>
+  </div>
+  {% if can_integrate %}
+    <form class="shrink-0"
+          method="post"
+          action="{% url 'experiences:product-changes-acknowledge' product.reference %}">
+      {% csrf_token %}
+      {% for change in staff_changes %}<input type="hidden" name="change" value="{{ change.pk }}" />{% endfor %}
+      <button class="ui-btn ui-btn--default ui-btn--size-sm" type="submit">I've seen this</button>
+    </form>
+  {% endif %}
+</section>

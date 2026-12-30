@@ -22,6 +22,7 @@ from django.views.generic import FormView
 
 from ohc_experience.core.mail import apply_gateway_template
 from ohc_experience.experiences import tables
+from ohc_experience.experiences.permissions import reviewer
 from ohc_experience.users.permissions import is_nha_team
 
 from .forms import InvitationForm
@@ -56,12 +57,12 @@ TEAM_EXPORT_HEADER = ("Name", "Email", "Role", "Joined on")
 
 
 class PincodeLookupView(LoginRequiredMixin, View):
-    """Resolve an organisation member's PIN without exposing the provider key."""
+    """Resolve a PIN for a member or a reviewer without exposing the provider key."""
 
     http_method_names = ["get"]
 
     def get(self, request: HttpRequest) -> JsonResponse:
-        if get_membership_for(request.user) is None:
+        if get_membership_for(request.user) is None and not reviewer(request.user):
             return JsonResponse(
                 {"error": _("You are not a member of any organisation.")},
                 status=403,

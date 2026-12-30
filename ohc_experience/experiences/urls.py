@@ -31,6 +31,11 @@ urlpatterns = [
         views.organization_detail,
         name="organization-detail",
     ),
+    path(
+        "portal/organizations/<slug:slug>/edit/",
+        views.organization_edit,
+        name="organization-edit",
+    ),
     path("onboarding/organisation/", views.organisation, name="organisation"),
     path("onboarding/product/", views.product_create, name="product-create"),
     path("portal/queries/", views.pending_queries, name="pending-queries"),
@@ -43,6 +48,11 @@ urlpatterns = [
         "products/<str:reference>/edit/",
         views.product_edit,
         name="product-edit",
+    ),
+    path(
+        "products/<str:reference>/changes/acknowledge/",
+        views.acknowledge_corrections,
+        name="product-changes-acknowledge",
     ),
     path(
         "products/<str:reference>/credentials/",

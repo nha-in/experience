@@ -30,6 +30,7 @@ EVENT_LABELS = {
     "query_raised": _("Query raised"),
     "query_answered": _("Query answered"),
     "rejected": _("Rejected, changes needed"),
+    "corrected": _("Solution type or milestones changed by the NHA team"),
 }
 
 KIND_LABELS = {
@@ -126,6 +127,16 @@ def notify_review(
         "questions": questions,
         "url": _portal_url(item),
     }
+    applicant = None if event == "assigned" else context["applicant"]
+    people = [applicant, item.assignee]
+    if event == "corrected" and not applicant:
+        # Nobody else would hear of it, so the whole team does.
+        people += [
+            membership.user
+            for membership in item.organisation.memberships.filter(
+                user__is_active=True,
+            ).select_related("user")
+        ]
     subject = render_to_string(
         "experiences/email/review_notice_subject.txt",
         context,
@@ -134,7 +145,7 @@ def notify_review(
         item,
         subject,
         render_to_string("experiences/email/review_notice_body.txt", context),
-        _copies(None if event == "assigned" else _applicant(item), item.assignee),
+        _copies(*people),
         TEMPLATE_KEY,
     )
 

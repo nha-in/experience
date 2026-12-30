@@ -1,6 +1,7 @@
 from django.db.models import Q
 from django.utils import timezone
 
+from ohc_experience.experiences import corrections
 from ohc_experience.experiences import legacy
 from ohc_experience.experiences.definitions import ApplicationDefinition
 from ohc_experience.experiences.definitions import ApplicationFormDefinition
@@ -12,6 +13,7 @@ from ohc_experience.experiences.definitions import readable_list
 from ohc_experience.experiences.models import FormReuseScope
 from ohc_experience.experiences.models import Product
 from ohc_experience.experiences.models import ReviewItem
+from ohc_experience.experiences.permissions import reviewer
 from ohc_experience.experiences.workflows import PENDING_STATUSES
 from ohc_experience.experiences.workflows import callback_missing
 from ohc_experience.experiences.workflows import edit_blocked_reason
@@ -24,9 +26,12 @@ from ohc_experience.organisations.models import Organisation
 from .catalog import EXCLUSIVE_TRACKS
 from .catalog import MILESTONES
 from .catalog import NHCX_ROLE_TRACKS
+from .catalog import OPTIONAL_MILESTONES
 from .catalog import SUPPORT_CATEGORIES
 from .catalog import TRACK_MAP
 from .catalog import TRACKS
+from .catalog import canonical_keys
+from .catalog import fixed_selections
 from .catalog import milestone_predecessors
 from .dhis import DHISHandoff
 from .docs import docs_page
@@ -78,6 +83,10 @@ def answered_gaps(product, solution_note):
         answered.append(legacy.TRACKS)
     answered.append(legacy.NHCX_ROLE)
     return answered
+
+
+def nhcx_selections(selections):
+    return {value for value in selections if value.startswith("NHCX:")}
 
 
 def organisation_prerequisite(item):
@@ -197,8 +206,9 @@ class OrganisationVerification(ApplicationFormDefinition):
             data["district"],
         )
         org.onboarded_at = org.onboarded_at or timezone.now()
-        org.verification_status = "pending"
-        org.verified_at = None
+        if not reviewer(actor):
+            org.verification_status = "pending"
+            org.verified_at = None
         org.save()
 
     @classmethod
@@ -357,6 +367,7 @@ class ProductRegistration(ApplicationFormDefinition):
     name = "Product registration"
     form_class = ProductRegistrationForm
     allow_approved_updates = True
+    correction_kwargs = {"correcting": True}
     # Editing applies at once, so a rejected registration would approve itself.
     allow_rejected_updates = False
     auto_approve = True
@@ -369,17 +380,35 @@ class ProductRegistration(ApplicationFormDefinition):
 
     @classmethod
     def on_submit(cls, item, data, actor):
-        project_product(
-            item,
-            actor,
-            product_values=ABDM.product_values(data),
-            solution_type=data["solution_type"],
-            selections=data["applied_milestones"],
+        product = item.product
+        staff = reviewer(actor)
+        same_type = not corrections.type_change(item, data) if staff else False
+        same_roles = nhcx_selections(product.applied_milestones) == nhcx_selections(
+            data["applied_milestones"],
         )
-        legacy.forget_gaps(
-            item.product,
-            answered_gaps(item.product, data["solution_type_other"]),
-        )
+        if staff and corrections.keeps_milestones(item, data):
+            # Imports can lack a prerequisite, which `project_product` refuses.
+            product.name = data["name"]
+            product.description = data["description"]
+            product.solution_type = data["solution_type"]
+            product.save(
+                update_fields=["name", "description", "solution_type", "updated_at"],
+            )
+        else:
+            project_product(
+                item,
+                actor,
+                product_values=ABDM.product_values(data),
+                solution_type=data["solution_type"],
+                selections=data["applied_milestones"],
+            )
+        answered = set(answered_gaps(product, data["solution_type_other"]))
+        # Staff answer only the gaps their own change touched.
+        if staff and same_type:
+            answered.discard(legacy.SOLUTION_TYPE)
+        if staff and same_roles:
+            answered.discard(legacy.NHCX_ROLE)
+        legacy.forget_gaps(product, answered)
 
     @classmethod
     def on_approve(cls, item, actor):
@@ -497,6 +526,14 @@ class ABDM(ProgramDefinition):
     @classmethod
     def milestone_predecessors(cls, key, organisation=None):
         return milestone_predecessors(key, organisation)
+
+    @classmethod
+    def unneeded_milestones(cls, solution_types):
+        fixed = fixed_selections(solution_types)
+        if fixed is None:
+            return set()
+        keys = {key for code in EXCLUSIVE_TRACKS for key in TRACK_MAP[code].keys}
+        return keys - canonical_keys(fixed) - set(OPTIONAL_MILESTONES)
 
     @classmethod
     def evidence_keys(cls, key):

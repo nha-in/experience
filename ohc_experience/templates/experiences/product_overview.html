@@ -27,6 +27,10 @@
       </div>
       <div class="ui-rise flex shrink-0 flex-wrap items-center gap-2.5">
         {% include 'experiences/partials/status.html' with status=organisation.verification_status label=organisation.get_verification_status_display %}
+        {% if can_edit_details %}
+          <a class="ui-btn ui-btn--outline ui-btn--size-sm no-underline"
+             href="{% url 'experiences:product-edit' staff_product.reference %}">Edit details</a>
+        {% endif %}
       </div>
     </div>
   </div>

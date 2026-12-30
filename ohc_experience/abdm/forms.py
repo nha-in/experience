@@ -375,29 +375,69 @@ class ProductRegistrationForm(ReviewForm):
         widget=forms.CheckboxSelectMultiple,
     )
 
-    def __init__(self, *args, organisation=None, product=None, **kwargs):
+    def __init__(
+        self,
+        *args,
+        organisation=None,
+        product=None,
+        correcting=False,
+        **kwargs,
+    ):
         self.organisation = organisation
         self.product = product
+        self.correcting = correcting
         super().__init__(*args, **kwargs)
         # A registered product keeps the solution type it was registered as,
         # unless the import had none to read and still owes us the real one.
         if product and product.solution_type:
             self.initial["solution_type"] = product.solution_type
-            self.fields["solution_type"].disabled = not legacy.has_gap(
-                product,
-                legacy.SOLUTION_TYPE,
+            self.fields["solution_type"].disabled = not (
+                correcting or legacy.has_gap(product, legacy.SOLUTION_TYPE)
+            )
+        if correcting:
+            # The product, not its last form, says what it holds now.
+            self.initial |= {
+                "name": product.name,
+                "description": product.description,
+                "applied_milestones": product.applied_milestones,
+            }
+        # One radio cannot show several imported types, so none is picked and
+        # leaving it that way keeps them all.
+        self.keeps_several = correcting and len(product.solution_type) > 1
+        if self.keeps_several:
+            self.initial["solution_type"] = []
+            self.fields["solution_type"].required = False
+            self.fields["solution_type"].help_text = (
+                f"Now: {product.get_solution_type_display()}. "
+                "Choose one only if it should replace all of these."
             )
         # The import's own note is not an answer, so it is said beside the box
         # rather than typed into it: an empty box is still owed one.
         note = self.initial.get("solution_type_other")
-        if not self.is_bound and note in legacy.IMPORTED_SOLUTION_NOTES:
-            self.initial["solution_type_other"] = ""
+        if note in legacy.IMPORTED_SOLUTION_NOTES:
+            # Staff fixing a name need not answer it for the integrator.
+            self.fields["solution_type_other"].required = not correcting
             self.fields["solution_type_other"].help_text = note
+            if not self.is_bound:
+                self.initial["solution_type_other"] = ""
         if self.is_bound and "other" not in (self["solution_type"].value() or []):
             self.fields["solution_type_other"].required = False
         # Locked boxes are disabled, so a fixed type may arrive with none posted.
-        if self.is_bound and fixed_selections(self["solution_type"].value() or []):
+        if self.is_bound and fixed_selections(self.solutions):
             self.fields["applied_milestones"].required = False
+        if correcting and not product.applied_milestones:
+            self.fields["applied_milestones"].required = False
+
+    @property
+    def solutions(self):
+        chosen = self["solution_type"].value() or []
+        return (
+            self.product.solution_type if self.keeps_several and not chosen else chosen
+        )
+
+    def _keeps_type(self, solutions):
+        """Whether staff are correcting other details and leaving the type alone."""
+        return self.correcting and set(solutions) == set(self.product.solution_type)
 
     @property
     def holds_both_tracks(self):
@@ -410,7 +450,7 @@ class ProductRegistrationForm(ReviewForm):
 
     @property
     def milestone_tracks(self):
-        solutions = self["solution_type"].value() or []
+        solutions = self.solutions
         fixed = fixed_selections(solutions)
         selected = self._apply_solution_type(
             self["applied_milestones"].value() or [],
@@ -500,6 +540,10 @@ class ProductRegistrationForm(ReviewForm):
             "stands_alone": definition.stands_alone,
             "requires_all": definition.requires_all,
             "optional": key in OPTIONAL_MILESTONES,
+            # The type fixes it, but an imported product lacks it: staff may add it.
+            "addable": self._keeps_type(self.solutions)
+            and value not in selected
+            and value in (fixed_selections(self.solutions) or ()),
             "needs": readable_list(
                 MILESTONES[other].code for other in definition.predecessors
             )
@@ -512,6 +556,23 @@ class ProductRegistrationForm(ReviewForm):
             "required_for": " ".join(required_for),
         }
 
+    def _held_codes(self):
+        """The HIE-CM or PHR milestones too far along for staff to remove."""
+        keys = {
+            value.split(":", 1)[1]
+            for value in self.product.applied_milestones
+            if value.split(":", 1)[0] in EXCLUSIVE_TRACKS
+        }
+        return [
+            MILESTONES[milestone.key].code
+            for milestone in self.product.milestones.filter(
+                key__in=keys,
+                enabled=True,
+            ).select_related("application__review_item")
+            if milestone.application.review_item.pending
+            or milestone.application.status == "approved"
+        ]
+
     def _apply_solution_type(self, selections, solutions, saved=()):
         """Swap the HIE-CM and PHR selections for the ones the solution type fixes.
 
@@ -523,6 +584,16 @@ class ProductRegistrationForm(ReviewForm):
         if fixed is None:
             return list(selections)
         fixed_tracks = {value.split(":", 1)[0] for value in fixed}
+        if self._keeps_type(solutions):
+            # Imported products often lack milestones their type fixes. Staff may
+            # add those, but correcting a name must not.
+            fixed = [
+                value
+                for value in dict.fromkeys([*saved, *fixed])
+                if value.split(":", 1)[0] in EXCLUSIVE_TRACKS
+                and value.split(":", 1)[1] not in OPTIONAL_MILESTONES
+                and (value in saved or value in selections)
+            ]
 
         def keeps(value):
             track, key = value.split(":", 1)
@@ -533,10 +604,18 @@ class ProductRegistrationForm(ReviewForm):
         kept = [value for value in selections if keeps(value)]
         return kept + [value for value in fixed if value not in kept]
 
+    def clean_solution_type(self):
+        chosen = self.cleaned_data["solution_type"]
+        return chosen or (self.product.solution_type if self.keeps_several else chosen)
+
     def clean(self):
         cleaned = super().clean()
         if "other" not in (cleaned.get("solution_type") or []):
             cleaned["solution_type_other"] = ""
+        elif (self.keeps_several and not self["solution_type"].value()) or (
+            self.correcting and not cleaned.get("solution_type_other")
+        ):
+            cleaned["solution_type_other"] = self.initial.get("solution_type_other", "")
         return cleaned
 
     def clean_applied_milestones(self):
@@ -545,11 +624,25 @@ class ProductRegistrationForm(ReviewForm):
             self.cleaned_data.get("solution_type") or [],
             self.product.applied_milestones if self.product else (),
         )
+        if self.correcting and set(selections) == set(self.product.applied_milestones):
+            return self.product.applied_milestones
         chosen = {value.split(":", 1)[0] for value in selections}
         blocked = excluded_track(chosen)
         if blocked in chosen and not self.holds_both_tracks:
             names = readable_list(EXCLUSIVE_TRACKS)
             msg = f"{names} cannot be applied for together. Choose one of them."
+            held = self._held_codes() if self.correcting else []
+            if held:
+                holding = {
+                    value.split(":", 1)[0] for value in self.product.applied_milestones
+                }
+                track = readable_list(holding & set(EXCLUSIVE_TRACKS))
+                msg = (
+                    f"Nothing was saved. This product has to stay on {track} because "
+                    f"{readable_list(held)} {'is' if len(held) == 1 else 'are'} "
+                    "approved or under review. Choose its old solution type again, "
+                    "or press Cancel."
+                )
             raise ValidationError(msg)
         keys = canonical_keys(selections)
         if len(keys & set(NHCX_ROLES)) > 1:

@@ -48,6 +48,15 @@ def require_integrator(user, organisation):
         raise PermissionDenied(msg)
 
 
+def can_correct_details(user, item):
+    """Staff with review write access may correct submitted org and product details."""
+    return bool(
+        item.kind in {ReviewItem.Kind.ORGANISATION, ReviewItem.Kind.PRODUCT}
+        and item.submitted_at
+        and has_access(user, "review", action="write", program=item.program.key),
+    )
+
+
 def grants(user, area, action="read", program=None):
     if action not in {"read", "write", "approve"}:
         msg = "Unknown permission action."

@@ -72,7 +72,10 @@
         </a>
       {% endif %}
     </div>
-    {% if next_step %}
+    {% if staff_changes %}
+      {% include 'experiences/partials/staff_changes.html' %}
+    {% endif %}
+    {% if next_step and not staff_changes or next_step.tone == 'warning' %}
       {% include 'experiences/partials/next_step.html' %}
     {% endif %}
     <div class="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">

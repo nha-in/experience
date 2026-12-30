@@ -118,6 +118,25 @@ class ReviewForm(ExperienceForm):
         return cleaned
 
 
+class CorrectionConfirmForm(forms.Form):
+    """Staff's go-ahead for a change to a product's solution type or milestones."""
+
+    reason = forms.CharField(
+        label="Why are you making this change?",
+        help_text="The integrator will read this, in the portal and by email.",
+        max_length=500,
+        validators=[MinLengthValidator(10, "Use at least 10 characters.")],
+        widget=forms.Textarea(attrs={"rows": 3}),
+        error_messages={"required": "Write the reason. The integrator will read it."},
+    )
+    understood = forms.BooleanField(
+        label="Confirmation",
+        error_messages={"required": "Tick this box to go ahead."},
+        widget=forms.CheckboxInput(attrs={"class": "ui-checkbox mt-1 shrink-0"}),
+    )
+    confirmed = forms.CharField(widget=forms.HiddenInput)
+
+
 class ProductionAccessForm(forms.Form):
     client_id = forms.CharField(
         label=_("Production client ID"),
