@@ -39,6 +39,8 @@ from django.shortcuts import redirect
 from django.shortcuts import render
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.html import format_html_join
+from django.utils.safestring import mark_safe
 from django.utils.text import capfirst
 from django.utils.text import slugify
 from django.views.decorators.cache import never_cache
@@ -817,9 +819,18 @@ def organizations(request):
     search, field = _search(request, global_search.ORGANISATION_FIELDS)
     if search:
         rows = rows.filter(global_search.organisation_filter(search, field))
+    # An edit sends an approved organisation back to pending, but it shows as
+    # approved until the edit is decided.
+    rows = rows.annotate(edit_request=_organisation_edit_requests())
+    editing = Q(
+        verification_status=Organisation.VerificationStatus.PENDING,
+        edit_request=True,
+    )
     status = request.GET.get("status", "")
-    if status in Organisation.VerificationStatus.values:
-        rows = rows.filter(verification_status=status)
+    if status == Organisation.VerificationStatus.VERIFIED:
+        rows = rows.filter(Q(verification_status=status) | editing)
+    elif status in Organisation.VerificationStatus.values:
+        rows = rows.filter(verification_status=status).exclude(editing)
     else:
         status = ""
     entity_type_choices, state_choices = _organization_filter_choices(visible)
@@ -3390,6 +3401,55 @@ QUEUE_KINDS = {
     "products": ("Products", "track"),
     "organisations": ("Organisations", "organisation"),
 }
+#: The Organisations list's Request filter. A verification sent again after an
+#: approval edits an approved organisation; any other is a new registration.
+#: An organisation is live once a product of it has a production client ID.
+VERIFICATION_REQUESTS = (
+    ("new", "New - Sandbox pending"),
+    ("edit", "Edit - Sandbox approved"),
+    ("live", "Edit - Production approved"),
+)
+VERIFICATION_REQUEST_FILTERS = {
+    "new": Q(edit_request=False),
+    "live": Q(edit_request=True, production_live=True),
+    "edit": Q(edit_request=True, production_live=False),
+}
+#: The (i) beside the filter: each choice in bold, with what it holds.
+VERIFICATION_REQUEST_INFO = format_html_join(
+    mark_safe("<br>"),
+    "<strong>{}:</strong> {}",
+    zip(
+        dict(VERIFICATION_REQUESTS).values(),
+        (
+            "organisations registering for the first time.",
+            "edit requests from organisations approved in the sandbox only.",
+            "edit requests from organisations already approved for production.",
+        ),
+        strict=True,
+    ),
+)
+APPROVALS = ("Approved", "Approved (prerequisites overridden)")
+
+
+def _edit_requests():
+    """Whether a verification was approved before its latest submission."""
+    return Exists(
+        AuditEvent.objects.filter(
+            item=OuterRef("pk"),
+            action__in=APPROVALS,
+            created_at__lt=OuterRef("submitted_at"),
+        ),
+    )
+
+
+def _organisation_edit_requests():
+    """Whether an organisation's verification is an edit request."""
+    return Exists(
+        ReviewItem.objects.filter(
+            organisation=OuterRef("pk"),
+            kind=ReviewItem.Kind.ORGANISATION,
+        ).filter(_edit_requests()),
+    )
 
 
 def _queue_list(kind, user, params):
@@ -3411,6 +3471,16 @@ def _queue_list(kind, user, params):
         query = query.filter(_programme_filter(params["track"]))
     search = params.get("q", "").strip()
     if kind == "organisations":
+        query = query.annotate(
+            edit_request=_edit_requests(),
+            production_live=Exists(
+                Product.objects.filter(organisation=OuterRef("organisation")).exclude(
+                    production_client_id="",
+                ),
+            ),
+        )
+        if request_filter := VERIFICATION_REQUEST_FILTERS.get(params.get("request")):
+            query = query.filter(request_filter)
         if search:
             query = query.filter(_verification_search(search, user))
         return query, _verification_scopes()
@@ -3539,6 +3609,8 @@ def queue(request):
             table_sort=sort,
             statuses=statuses,
             filters=params,
+            verification_requests=VERIFICATION_REQUESTS,
+            request_info=VERIFICATION_REQUEST_INFO,
             filter_query=params.urlencode(),
             request_choices=_request_choices(program, request.user),
             track_choices=tracks,

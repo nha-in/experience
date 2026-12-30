@@ -382,6 +382,84 @@ def test_organisation_verification_is_listed_under_organisations_not_on_its_prod
     assert organisation.reference in {row[0] for row in exported[1:]}
 
 
+def test_an_approved_organisation_resubmitted_is_an_edit_request(
+    client,
+    review_item,
+    owner_membership,
+):
+    organisation = submit_organisation(owner_membership)
+    reviewer = ReviewerFactory(is_nha_team=True)
+    client.force_login(reviewer)
+    url = reverse("experiences:queue")
+
+    def listed(kind, scope="all"):
+        response = client.get(
+            url,
+            {"kind": "organisations", "request": kind, "scope": scope},
+        )
+        return [entry.review for entry in response.context["page"]]
+
+    def badges(page_url=url, **params):
+        # The dropdown and its hint name them too, but not as a badge.
+        page = client.get(page_url, {"kind": "organisations", **params}).text
+        return [
+            label
+            for label in ("Sandbox pending", "Sandbox approved", "Production approved")
+            if f"</span> {label}</span>" in page
+        ]
+
+    organisations = reverse("experiences:organizations")
+
+    # A first verification is a new registration.
+    assert listed("new") == [organisation]
+    assert listed("edit") == []
+    assert badges() == ["Sandbox pending"]
+
+    workflows.assign_review(organisation, UserFactory(is_superuser=True), reviewer)
+    workflows.decide(
+        organisation,
+        reviewer,
+        action="approve",
+        note="Documents verified.",
+    )
+    assert listed("new") == [organisation]
+
+    # Edited after approval and sent back: an edit request, marked as one.
+    organisation, form, saved = workflows.save_review_form(
+        organisation,
+        owner_membership.user,
+        data={"supplier_name": "New pump supplier"},
+        submit=True,
+    )
+    assert saved, form.errors
+    assert listed("edit") == [organisation]
+    assert listed("new") == listed("live") == []
+    assert listed("") == [organisation]
+    # Pending again, but approved on both pages until the edit is decided.
+    assert badges() == ["Sandbox approved"]
+    assert badges(organisations) == ["Sandbox approved"]
+    assert badges(organisations, status="verified") == ["Sandbox approved"]
+    assert badges(organisations, status="pending") == []
+
+    # Once a product of it has a production client ID, it is live.
+    review_item.product.production_client_id = "ABC_123"
+    review_item.product.save()
+    assert listed("live") == [organisation]
+    assert listed("edit") == listed("new") == []
+    assert badges() == ["Sandbox approved", "Production approved"]
+    assert badges(organisations) == ["Sandbox approved", "Production approved"]
+
+    # Approved again, it stays an edit request, on the Done tab.
+    workflows.decide(
+        organisation,
+        reviewer,
+        action="approve",
+        note="Documents verified.",
+    )
+    assert listed("live", "decided") == [organisation]
+    assert listed("new") == []
+
+
 def test_pagination_never_splits_products_or_merges_similar_product_names(
     client,
     review_item,

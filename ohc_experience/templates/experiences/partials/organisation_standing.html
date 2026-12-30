@@ -1,0 +1,13 @@
+{% comment %}
+  Where an organisation stands, alike on the Organisations list and the review
+  queue. An edit sends an approved organisation back to pending, but it shows
+  as approved until the edit is decided.
+{% endcomment %}
+{% if edit_request and organisation.verification_status == 'pending' %}
+  {% include 'experiences/partials/status.html' with status='verified' label='Sandbox approved' %}
+{% else %}
+  {% include 'experiences/partials/status.html' with status=organisation.verification_status label=organisation.get_verification_status_display %}
+{% endif %}
+{% if live %}
+  {% include 'experiences/partials/status.html' with status='approved' label='Production approved' %}
+{% endif %}

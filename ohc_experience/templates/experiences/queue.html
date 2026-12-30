@@ -65,17 +65,17 @@
              hx-swap="outerHTML"
              hx-push-url="true">
           <a class="ui-switch-option"
-             href="?{{ kind_query }}scope=ready&amp;status={{ filters.status|urlencode }}&amp;item={{ filters.item|urlencode }}&amp;q={{ filters.q|urlencode }}&amp;track={{ filters.track|urlencode }}&amp;sort={{ queue_sort }}"
+             href="?{{ kind_query }}scope=ready&amp;status={{ filters.status|urlencode }}&amp;item={{ filters.item|urlencode }}&amp;q={{ filters.q|urlencode }}&amp;track={{ filters.track|urlencode }}&amp;request={{ filters.request|urlencode }}&amp;sort={{ queue_sort }}"
              {% if queue_scope == 'ready' %}aria-current="page"{% endif %}>Pending <span class="ml-1.5 text-xs font-normal text-soft-foreground tabular-nums">{{ stage_counts.ready }}</span></a>
           <a class="ui-switch-option"
-             href="?{{ kind_query }}scope=decided&amp;status={{ filters.status|urlencode }}&amp;item={{ filters.item|urlencode }}&amp;q={{ filters.q|urlencode }}&amp;track={{ filters.track|urlencode }}&amp;sort={{ queue_sort }}"
+             href="?{{ kind_query }}scope=decided&amp;status={{ filters.status|urlencode }}&amp;item={{ filters.item|urlencode }}&amp;q={{ filters.q|urlencode }}&amp;track={{ filters.track|urlencode }}&amp;request={{ filters.request|urlencode }}&amp;sort={{ queue_sort }}"
              {% if queue_scope == 'decided' %}aria-current="page"{% endif %}>Done <span class="ml-1.5 text-xs font-normal text-soft-foreground tabular-nums">{{ stage_counts.decided }}</span></a>
           <a class="ui-switch-option"
-             href="?{{ kind_query }}scope=all&amp;status={{ filters.status|urlencode }}&amp;item={{ filters.item|urlencode }}&amp;q={{ filters.q|urlencode }}&amp;track={{ filters.track|urlencode }}&amp;sort={{ queue_sort }}"
+             href="?{{ kind_query }}scope=all&amp;status={{ filters.status|urlencode }}&amp;item={{ filters.item|urlencode }}&amp;q={{ filters.q|urlencode }}&amp;track={{ filters.track|urlencode }}&amp;request={{ filters.request|urlencode }}&amp;sort={{ queue_sort }}"
              {% if queue_scope == 'all' %}aria-current="page"{% endif %}>All <span class="ml-1.5 text-xs font-normal text-soft-foreground tabular-nums">{{ stage_counts.all }}</span></a>
         </nav>
-        {# Organisations has no Type filter, so one column fewer. #}
-        <div class="grid items-end gap-3 sm:grid-cols-2 {% if queue_kind == 'organisations' %}xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_auto]{% else %}xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]{% endif %}">
+        {# Products has a Type filter where Organisations has Request. #}
+        <div class="grid items-end gap-3 sm:grid-cols-2 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto]">
           <div class="min-w-0 sm:hidden">
             <label class="ui-label" for="queue-scope">Review stage</label>
             <div class="ui-select-wrapper">
@@ -119,6 +119,22 @@
                 </select>
               </div>
             </div>
+          {% else %}
+            <div class="min-w-0">
+              <div class="mb-1.5 flex items-center">
+                <label class="ui-label mb-0" for="queue-request">Request</label>
+                {% include "components/info_popover.html" with extra_class="-my-1.5 ml-0.5" scope="filter" key="request" label="Request" description=request_info only %}
+              </div>
+              <div class="ui-select-wrapper">
+                <select class="ui-select" id="queue-request" name="request">
+                  <option value="">All requests</option>
+                  {% for value, label in verification_requests %}
+                    <option value="{{ value }}"
+                            {% if filters.request == value %}selected{% endif %}>{{ label }}</option>
+                  {% endfor %}
+                </select>
+              </div>
+            </div>
           {% endif %}
           <div class="min-w-0">
             <label class="ui-label" for="queue-track">Programme</label>
@@ -148,7 +164,7 @@
           {% endif %}
           <div class="flex items-center gap-4">
             <button class="ui-btn ui-btn--outline ui-btn--size-sm min-h-11" type="submit">Search</button>
-            {% if filters.q or filters.status or filters.track or queue_kind == 'products' and filters.item %}
+            {% if filters.q or filters.status or filters.track or filters.request or queue_kind == 'products' and filters.item %}
               <a class="inline-flex min-h-11 items-center text-xs font-semibold text-primary hover:underline"
                  href="?{{ kind_query }}scope={{ queue_scope }}"
                  hx-get="?{{ kind_query }}scope={{ queue_scope }}"

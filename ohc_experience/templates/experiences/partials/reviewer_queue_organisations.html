@@ -18,8 +18,9 @@
           <span>Submitted <span class="tabular-nums">{{ entry.submitted_at|date:'d/m/Y' }}</span></span>
           {% include 'experiences/partials/reviewer_age.html' with item=entry %}
         </div>
-        <div class="mt-3">
+        <div class="mt-3 flex flex-wrap items-center gap-2">
           <span class="ui-queue-chip ui-queue-chip--{{ entry.status }} font-medium">{% include 'experiences/partials/queue_state_icon.html' with state=entry.status %}{{ entry.status_label }}</span>
+          {% include 'experiences/partials/organisation_standing.html' with organisation=entry.organisation edit_request=entry.review.edit_request live=entry.review.production_live only %}
         </div>
         {% if entry.held %}
           <p class="mt-1.5 text-sm text-muted-foreground">
